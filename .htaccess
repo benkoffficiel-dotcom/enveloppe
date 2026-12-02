@@ -1,0 +1,30 @@
+# Mes enveloppes
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Forcer HTTPS
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+  # Bloquer le code, les migrations, les reçus et la configuration
+  RewriteRule ^(app|pages|migrations|cron|storage|docs|tests|\.git|\.github)(/|$) - [F,L]
+  RewriteRule ^(config.*\.php|enveloppes-config\.php|composer\.(json|lock)|README\.md)$ - [F,L]
+</IfModule>
+
+<FilesMatch "\.(sql|md|log|json)$">
+  Require all denied
+</FilesMatch>
+<Files "manifest.webmanifest">
+  Require all granted
+</Files>
+
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=31536000"
+  <Files "sw.js">
+    Header set Cache-Control "no-cache"
+  </Files>
+</IfModule>
+
+AddType application/manifest+json .webmanifest

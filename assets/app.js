@@ -1,0 +1,106 @@
+(function () {
+  // Feuille « Ajouter »
+  document.addEventListener('click', function (e) {
+    var open = e.target.closest('[data-open]');
+    if (open) { var s = document.getElementById(open.dataset.open); if (s) s.hidden = false; return; }
+    if (e.target.closest('[data-close]') || e.target.classList.contains('sheet')) {
+      document.querySelectorAll('.sheet').forEach(function (s) { s.hidden = true; });
+    }
+  });
+
+  // Formatage des montants pendant la saisie : 150000 -> 150 000
+  function fmt(v) {
+    var neg = v.trim().startsWith('-');
+    v = v.replace(/[^\d,\.]/g, '');
+    var parts = v.split(/[,\.]/);
+    var ent = parts[0].replace(/^0+(?=\d)/, '');
+    ent = ent.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    return (neg ? '-' : '') + ent + (parts.length > 1 ? ',' + parts.slice(1).join('').slice(0, 2) : '');
+  }
+  function num(v) { return parseFloat(String(v).replace(/\s/g, '').replace(',', '.')) || 0; }
+  document.querySelectorAll('input.amount').forEach(function (inp) {
+    if (inp.value) inp.value = fmt(inp.value);
+    inp.addEventListener('input', function () { inp.value = fmt(inp.value); preview(); });
+  });
+
+  // Aperçu de la répartition d'une entrée
+  var rates = document.getElementById('rates');
+  function preview() {
+    if (!rates) return;
+    var amount = num((document.querySelector('input[name=amount]') || {}).value || 0);
+    var cur = (document.querySelector('select[name=currency]') || {}).value || 'FC';
+    var r = JSON.parse(rates.dataset.rates);
+    Object.keys(r).forEach(function (k) {
+      var el = document.querySelector('[data-split="' + k + '"]');
+      if (!el) return;
+      var v = amount * r[k] / 100;
+      el.textContent = cur === 'USD' ? v.toFixed(2).replace('.', ',') + ' $' : Math.round(v).toLocaleString('fr-FR') + ' FC';
+    });
+  }
+  // Le compte doit être dans la même devise que le montant
+  function syncAccount() {
+    var cur = document.querySelector('select[name=currency]');
+    var acc = document.querySelector('select[name=account_id]');
+    if (!cur || !acc) return;
+    Array.prototype.forEach.call(acc.options, function (o) {
+      var ok = !o.dataset.currency || o.dataset.currency === cur.value;
+      o.disabled = !ok; o.hidden = !ok;
+    });
+    if (acc.selectedOptions[0] && acc.selectedOptions[0].disabled) acc.value = '';
+  }
+  document.querySelectorAll('select[name=currency]').forEach(function (s) { s.addEventListener('change', function () { preview(); syncAccount(); }); });
+  syncAccount();
+  preview();
+
+  // Activité choisie -> devise et compte par défaut
+  document.querySelectorAll('select[data-activity]').forEach(function (sel) {
+    sel.addEventListener('change', function () {
+      var o = sel.selectedOptions[0];
+      var cur = document.querySelector('select[name=currency]');
+      if (o && o.dataset.currency && cur) { cur.value = o.dataset.currency; preview(); }
+      var acc = document.querySelector('select[name=account_id]');
+      if (o && acc) acc.value = o.dataset.account || '';
+      syncAccount();
+    });
+  });
+
+  // Catégories selon l'enveloppe choisie dans une dépense
+  var catSel = document.querySelector('select[name=category_id]');
+  function filterCats() {
+    if (!catSel) return;
+    var env = (document.querySelector('input[name=envelope]:checked') || {}).value;
+    var first = null;
+    Array.prototype.forEach.call(catSel.options, function (o) {
+      var show = !o.dataset.env || o.dataset.env === env;
+      o.hidden = !show; o.disabled = !show;
+      if (show && !first && o.value) first = o;
+    });
+    if (catSel.selectedOptions[0] && catSel.selectedOptions[0].disabled) catSel.value = '';
+    var ben = document.getElementById('beneficiary-field');
+    if (ben) ben.hidden = env !== 'remuneration';
+  }
+  document.querySelectorAll('input[name=envelope]').forEach(function (r) { r.addEventListener('change', filterCats); });
+  filterCats();
+
+  // Pourcentages : total = 100
+  var pctForm = document.getElementById('pct-form');
+  if (pctForm) {
+    var out = document.getElementById('pct-total');
+    var upd = function () {
+      var t = 0; pctForm.querySelectorAll('input[data-pct]').forEach(function (i) { t += num(i.value); });
+      out.textContent = t.toLocaleString('fr-FR') + ' %';
+      out.className = Math.abs(t - 100) < 0.001 ? 'pos' : 'neg';
+    };
+    pctForm.addEventListener('input', upd); upd();
+  }
+
+  // Confirmation
+  document.querySelectorAll('form[data-confirm]').forEach(function (f) {
+    f.addEventListener('submit', function (e) { if (!window.confirm(f.dataset.confirm)) e.preventDefault(); });
+  });
+
+  // Service worker (PWA)
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+})();
