@@ -1,0 +1,8 @@
+config.php
+enveloppes-config.php
+storage/receipts/*
+storage/logs/*
+storage/sessions/*
+!storage/**/.gitkeep
+.DS_Store
+/tests/tmp/
