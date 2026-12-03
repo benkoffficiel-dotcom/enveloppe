@@ -9,6 +9,14 @@ $spendable = array_filter(ENVELOPES, fn($k) => $k !== 'benefice', ARRAY_FILTER_U
 if (is_post()) {
     $bid = int_input('id');
     $b = $bid ? find_owned('beneficiaries', $bid, $uid) : null;
+    if (input('action') === 'supprimer' && $b) {
+        tx(function () use ($bid, $uid) {
+            q('UPDATE expenses SET beneficiary_id = NULL WHERE beneficiary_id = ? AND user_id = ?', [$bid, $uid]);
+            q('DELETE FROM beneficiaries WHERE id = ? AND user_id = ?', [$bid, $uid]);
+        });
+        flash('Ligne supprimée. Les dépenses déjà payées restent enregistrées.');
+        redirect(url('engagements'));
+    }
     if (input('action') === 'archive' && $b) {
         update('beneficiaries', ['archived' => $b['archived'] ? 0 : 1], $bid);
         redirect(url('engagements'));
@@ -227,7 +235,8 @@ $selEnv = (string) input('envelope', $f['envelope']);
   <button class="btn btn-primary btn-block"><?= icon('check') ?>Enregistrer</button>
 </form>
 <?php if ($edit): ?>
-<form method="post" action="<?= e(url('engagements')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $edit['id'] ?>"><button class="btn btn-ghost btn-block" name="action" value="archive"><?= $edit['archived'] ? 'Réactiver' : 'Retirer du budget' ?></button></form>
+<form method="post" action="<?= e(url('engagements')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $edit['id'] ?>"><button class="btn btn-ghost btn-block" name="action" value="archive"><?= $edit['archived'] ? 'Réactiver' : 'Retirer du budget (garder l\'historique)' ?></button>
+  <button class="btn btn-ghost btn-block" style="color:#dc2626" name="action" value="supprimer" onclick="return confirm('Supprimer définitivement cette ligne ?')"><?= icon('x') ?>Supprimer cette ligne</button></form>
 <?php endif; ?>
 
 <?php $others = all("SELECT * FROM beneficiaries WHERE user_id = ? AND (share_mode = 'aucune' OR archived = 1) ORDER BY archived, name", [$uid]); if ($others): ?>

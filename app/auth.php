@@ -129,6 +129,28 @@ function record_attempt(string $key): void
     @file_put_contents($file, json_encode($data), LOCK_EX);
 }
 
+/**
+ * Réinitialise l'espace : efface toutes les données (activités, opérations, comptes, budget, conseiller…),
+ * remet les réglages par défaut (10/50/18/22, catégories, caisse, pas de taux, pas de rapport),
+ * puis recrée l'espace comme à l'inscription. Le compte (e-mail, mot de passe) est conservé.
+ */
+function reset_user_space(int $uid, string $name): void
+{
+    tx(function () use ($uid, $name) {
+        foreach (['movements', 'corrections', 'alerts', 'account_moves', 'transfers', 'expenses', 'entries',
+            'advisor_messages', 'beneficiaries', 'categories', 'activities', 'accounts', 'allocation_rates'] as $t) {
+            q("DELETE FROM $t WHERE user_id = ?", [$uid]);   // import_runs suit les activités (ON DELETE CASCADE)
+        }
+        q('UPDATE users SET usd_rate = NULL, report_email = NULL, report_day = 1, report_hour = 7, report_last_sent = NULL WHERE id = ?', [$uid]);
+        setup_new_space($uid, $name);
+    });
+    $dir = STORAGE . '/receipts/' . $uid;
+    if (is_dir($dir)) {
+        foreach (glob($dir . '/*') ?: [] as $f) @unlink($f);
+    }
+    unset($_SESSION['vue']);
+}
+
 /** Crée l'espace d'un nouvel utilisateur : pourcentages, catégories, compte caisse, bénéficiaire « Moi ». */
 function setup_new_space(int $uid, string $name): void
 {
