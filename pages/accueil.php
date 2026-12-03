@@ -52,10 +52,12 @@ $qs = fn(array $p) => url('accueil', array_filter(['a' => $activityId, 'vue' => 
 
 <?= action_grid(MAIN_ACTIONS, 'qa-grid qa-main') ?>
 
+<?php $hasUsd = $view !== 'FC' || (bool) scalar("SELECT 1 FROM movements WHERE user_id = ? AND currency = 'USD' LIMIT 1", [$uid]); if ($hasUsd): ?>
 <div class="filters">
   <?php foreach ($views as $k => $label): ?><a class="pill <?= $view === $k ? 'on' : '' ?>" href="<?= e($qs(['vue' => $k])) ?>"><?= e($label) ?></a><?php endforeach; ?>
   <?php if (count($views) === 2): ?><a class="pill" href="<?= e(url('reglages')) ?>#taux">+ Taux de change</a><?php endif; ?>
 </div>
+<?php endif; ?>
 
 <div class="env-grid">
 <?php foreach (ENVELOPES as $code => $env): ?>
@@ -68,22 +70,16 @@ $qs = fn(array $p) => url('accueil', array_filter(['a' => $activityId, 'vue' => 
 <?php endforeach; ?>
 </div>
 
-<h2>Services</h2>
-<?= action_grid(SERVICE_ACTIONS, 'qa-grid qa-card') ?>
-
-<?php if ($alerts): ?>
-<h2>Alertes</h2>
-<?php foreach (array_slice($alerts, 0, 6) as $al): ?>
-  <div class="alert alert-<?= e($al['level']) ?>"><?= icon('alert') ?><span><?= e($al['message']) ?></span></div>
-<?php endforeach; ?>
-<?php if (count($alerts) > 6): ?><a href="<?= e(url('alertes')) ?>">Voir toutes les alertes</a><?php endif; ?>
+<?php if ($alerts): $al = $alerts[0]; ?>
+<a class="notice notice-<?= e($al['level']) ?>" href="<?= e(url('alertes')) ?>"><?= icon('alert') ?>
+  <span class="grow"><strong><?= count($alerts) ?> point<?= count($alerts) > 1 ? 's' : '' ?> à surveiller</strong><br><small><?= e(mb_strimwidth($al['message'], 0, 90, '…')) ?></small></span><span class="chev"><?= icon('chevron') ?></span></a>
 <?php endif; ?>
 
 <?php $eng = array_filter(shares_overview($uid, $month), fn($o) => line_covers($o['b'], $activityId) && $o['s']['remaining'] > 0.004);
 if ($eng): ?>
-<h2>Budget : reste à payer ce mois</h2>
+<div class="sec-head"><h2>À payer ce mois</h2><a href="<?= e(url('engagements')) ?>">Budget</a></div>
 <div class="list">
-<?php foreach (array_slice($eng, 0, 5) as $o): $env = ENVELOPES[$o['b']['envelope']]; ?>
+<?php foreach (array_slice($eng, 0, 3) as $o): $env = ENVELOPES[$o['b']['envelope']]; ?>
   <a href="<?= e(url('engagements')) ?>"><span class="tile" style="background:<?= $env['color'] ?>"><?= icon($env['icon']) ?></span>
     <span class="grow"><strong><?= e($o['b']['name']) ?></strong><?= $o['b']['role'] ? ' <small class="muted">· ' . e($o['b']['role']) . '</small>' : '' ?><br><small><?= e($env['label']) ?> · <?= $o['b']['share_mode'] === 'ponctuel' ? 'prévu le ' . e(date_fr($o['s']['due_date'])) : money($o['s']['per_day'], $o['s']['currency']) . ' par jour' ?></small></span>
     <b><?= money($o['s']['remaining'], $o['s']['currency']) ?></b></a>
@@ -91,23 +87,7 @@ if ($eng): ?>
 </div>
 <?php endif; ?>
 
-<h2>Prévu par la méthode / dépensé · <?= e(month_fr($month)) ?></h2>
-<div class="card plan">
-<?php foreach (ENVELOPES as $code => $env): if ($code === 'benefice') continue;
-    $p = in_view($planned[$code], $view, $user); $s = -in_view($spent[$code], $view, $user);
-    $pct = $p > 0 ? min(100, $s / $p * 100) : ($s > 0 ? 100 : 0); ?>
-  <div class="plan-row" style="--c:<?= $env['color'] ?>">
-    <div class="top"><b><?= e($env['label']) ?></b><span><?= money($s, $vc) ?> / <?= money($p, $vc) ?></span></div>
-    <div class="bar <?= $s > $p + 0.004 ? 'over' : '' ?>"><i style="width:<?= round($pct, 1) ?>%"></i></div>
-  </div>
-<?php endforeach;
-  $pb = in_view($planned['benefice'], $view, $user); ?>
-  <div class="plan-row" style="--c:<?= ENVELOPES['benefice']['color'] ?>">
-    <div class="top"><b>Bénéfice mis de côté ce mois</b><span class="pos">+<?= money($pb, $vc) ?></span></div>
-  </div>
-</div>
-
-<h2>Bénéfice accumulé</h2>
+<div class="sec-head"><h2>Bénéfice accumulé</h2><a href="<?= e(url('rapports')) ?>">Rapports</a></div>
 <div class="card chart"><?= line_chart(profit_curve($uid, $activityId, $view, $user), $vc) ?></div>
 
 <?php
@@ -116,18 +96,17 @@ $accounts = user_accounts($uid);
 $accBal = account_balances($uid);
 $un = unassigned_money($uid);
 ?>
-<h2>Où est mon argent</h2>
-<div class="list">
-<?php foreach ($accounts as $acc): $t = ACCOUNT_TYPES[$acc['type']] ?? ACCOUNT_TYPES['autre']; ?>
-  <a href="<?= e(url('comptes')) ?>"><span class="tile tile-acc"><?= icon($t['icon']) ?></span><span class="grow"><strong><?= e($acc['name']) ?></strong><br><small><?= e($t['label']) ?></small></span><b><?= money($accBal[$acc['id']] ?? 0, $acc['currency']) ?></b></a>
+<div class="sec-head"><h2>Où est mon argent</h2><a href="<?= e(url('comptes')) ?>">Comptes</a></div>
+<div class="acc-strip">
+<?php foreach ($accounts as $acc): $t = ACCOUNT_TYPES[$acc['type']] ?? ACCOUNT_TYPES['autre']; $v = $accBal[$acc['id']] ?? 0; if (abs($v) < 0.005 && count($accounts) > 2) continue; ?>
+  <a href="<?= e(url('comptes')) ?>"><span class="qa-ic" style="--c:#0369a1"><?= icon($t['icon']) ?></span><small><?= e($acc['name']) ?></small><b><?= money($v, $acc['currency']) ?></b></a>
 <?php endforeach; ?>
 <?php foreach ($un as $cur => $v): ?>
-  <a href="<?= e(url('comptes')) ?>"><span class="tile tile-neutral"><?= icon('box') ?></span><span class="grow"><strong>Non affecté</strong><br><small>Entrées et dépenses sans compte</small></span><b><?= money($v, $cur) ?></b></a>
+  <a href="<?= e(url('comptes')) ?>"><span class="qa-ic" style="--c:#64748b"><?= icon('box') ?></span><small>Non affecté</small><b><?= money($v, $cur) ?></b></a>
 <?php endforeach; ?>
 </div>
 
-<h2>Dernières opérations</h2>
-<?php $ops = operations($uid, ['activity' => $activityId], 8); ?>
+<div class="sec-head"><h2>Dernières opérations</h2><a href="<?= e(url('operations', ['a' => $activityId])) ?>">Tout voir</a></div>
+<?php $ops = operations($uid, ['activity' => $activityId], 5); ?>
 <?php if ($ops): ?><div class="ops"><?php foreach ($ops as $op) echo op_row($op); ?></div>
-<p style="text-align:center"><a href="<?= e(url('operations', ['a' => $activityId])) ?>">Toutes les opérations</a></p>
 <?php else: echo empty_state('list', 'Aucune opération pour le moment.', url('entree'), 'Saisir une entrée'); endif; ?>

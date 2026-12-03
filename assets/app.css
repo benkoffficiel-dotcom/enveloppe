@@ -224,3 +224,21 @@ body.guest{background:linear-gradient(160deg,#312e81,#4338ca 45%,#0ea5e9)}
 .qa-grid a:active .qa-ic{transform:scale(.94)}
 .qa-main .qa-ic{color:#fff;background:linear-gradient(145deg,color-mix(in srgb,var(--c) 80%,#fff),var(--c));box-shadow:0 8px 18px color-mix(in srgb,var(--c) 35%,transparent);border-radius:50%}
 .qa-card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 6px;row-gap:12px}
+
+/* Accueil aéré */
+h2{margin:30px 4px 12px}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;margin:30px 4px 12px}
+.sec-head h2{margin:0}
+.sec-head a{font-size:13px;font-weight:600}
+.qa-main{margin:6px 0 22px}
+.notice{display:flex;align-items:center;gap:12px;padding:14px;border-radius:var(--radius);background:var(--card);box-shadow:var(--shadow);color:var(--ink);margin-top:18px}
+.notice>.ic{color:#f59e0b;width:24px;height:24px}
+.notice-danger>.ic{color:#e11d48}
+.notice .grow{flex:1;min-width:0}
+.notice small{color:var(--muted)}
+.notice .chev{color:var(--muted)}
+.acc-strip{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none;scroll-snap-type:x mandatory}
+.acc-strip a{flex:none;min-width:140px;scroll-snap-align:start;display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:var(--radius);background:var(--card);box-shadow:var(--shadow);color:var(--ink)}
+.acc-strip .qa-ic{width:40px;height:40px;border-radius:14px}
+.acc-strip small{color:var(--muted)}
+.acc-strip b{font-size:16px}
