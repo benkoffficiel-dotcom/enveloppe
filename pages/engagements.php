@@ -189,6 +189,9 @@ foreach ($groups as $gTitle => $gItems): if (!$gItems) continue; ?>
         'account_id' => $b['account_id'], 'amount' => $amt, 'currency' => $c, 'note' => $b['name'] . ($once ? '' : ' · ' . month_fr($month))]))) ?>"><?= icon('out') ?>Payer</a>
     <?php endif; ?>
   </div>
+  <?php if (in_array($b['share_mode'], PARENT_MODES, true)): ?>
+  <a class="btn btn-ghost btn-sm btn-block" style="margin-top:10px" href="<?= e(url('engagements', ['type' => 'depense', 'share_mode' => 'part_de', 'parent_id' => $b['id']])) ?>#form"><?= icon('pie') ?>Prélever une part (dîme, dons…)</a>
+  <?php endif; ?>
 </div>
 <?php endforeach; endforeach; ?>
 
@@ -200,7 +203,8 @@ $kind = $edit ? (is_person_line($edit) ? 'personne' : 'depense') : ((string) inp
 if (!$edit && !isset($_REQUEST['envelope'])) $f['envelope'] = $filter ?: ($kind === 'personne' ? 'remuneration' : 'fonctionnement');
 $selEnv = (string) input('envelope', $f['envelope']);
 ?>
-<h2 id="form"><?= $edit ? 'Modifier « ' . e($edit['name']) . ' »' : ($kind === 'personne' ? 'Ajouter une personne et sa paie' : 'Prévoir une dépense') ?></h2>
+<?php $prefParent = !$edit && input('share_mode') === 'part_de' && ($ppid = int_input('parent_id')) && ($pp = find_owned('beneficiaries', $ppid, $uid)) ? $pp : null; ?>
+<h2 id="form"><?= $edit ? 'Modifier « ' . e($edit['name']) . ' »' : ($prefParent ? 'Prélever dans la part de « ' . e($prefParent['name']) . ' »' : ($kind === 'personne' ? 'Ajouter une personne et sa paie' : 'Prévoir une dépense')) ?></h2>
 <form method="post" class="card kind-form" action="<?= e(url('engagements')) ?>">
   <div class="checks">
     <label class="check"><input type="radio" name="kind" value="personne" <?= $kind === 'personne' ? 'checked' : '' ?>> Une personne à payer</label>
@@ -218,25 +222,28 @@ $selEnv = (string) input('envelope', $f['envelope']);
   <h3 style="margin:6px 0 10px;font-size:15px">Sa paie</h3>
   </div>
   <div class="only-charge">
-  <?= field_input('charge_name', 'Quelle dépense ?', input('charge_name', $kind === 'depense' ? $f['name'] : ''), 'text', ['placeholder' => 'Ex. : Loyer du dépôt, réparation moto, vignette…', 'maxlength' => 120]) ?>
+  <?= field_input('charge_name', 'Quelle dépense ?', input('charge_name', $kind === 'depense' ? $f['name'] : ''), 'text', ['placeholder' => $prefParent ? 'Ex. : Dîme, Famille, Œuvres caritatives…' : 'Ex. : Loyer du dépôt, réparation moto, vignette…', 'maxlength' => 120]) ?>
   </div>
+  <div class="not-part">
   <div class="field"><span>Dans quelle enveloppe ?</span></div>
   <div class="env-pick">
     <?php foreach ($spendable as $code => $env): ?>
     <label style="--c:<?= $env['color'] ?>"><input type="radio" name="envelope" value="<?= $code ?>" <?= $selEnv === $code ? 'checked' : '' ?>><span class="tile"><?= icon($env['icon']) ?></span><?= e($env['label']) ?></label>
     <?php endforeach; ?>
   </div>
+  </div>
   <?= field_select('share_mode', 'Comment est-ce calculé ?', SHARE_MODES, input('share_mode', $f['share_mode'])) ?>
   <?php $parents = array_filter(all('SELECT * FROM beneficiaries WHERE user_id = ? AND archived = 0 ORDER BY name', [$uid]),
       fn($p) => in_array($p['share_mode'], PARENT_MODES, true) && (int) $p['id'] !== (int) $f['id']);
   $po = ['' => 'Choisir la ligne'];
   foreach ($parents as $p) $po[$p['id']] = $p['name'] . ' (' . line_label($p) . ')'; ?>
-  <div class="only-part"><?= field_select('parent_id', 'Pris dans la part de…', $po, input('parent_id', $f['parent_id'] ?? '')) ?>
+  <div class="only-part"><?php if (!$parents): ?><p class="alert">Ajoutez d'abord la personne (ex. vous, Propriétaire, 45 % de la Rémunération) : vous pourrez ensuite prélever la dîme ou les dons dans sa part.</p><?php endif; ?><?= field_select('parent_id', 'Pris dans la part de…', $po, input('parent_id', $f['parent_id'] ?? '')) ?>
     <p class="muted" style="font-size:13px;margin-top:-6px">Ex. : la dîme, 10 % de la part du propriétaire. L'enveloppe, la devise et les activités sont celles de cette ligne, et sa part diminue d'autant.</p></div>
   <div class="row2">
     <?= field_input('share_value', 'Pourcentage ou montant', input('share_value', $f['share_value'] !== null && $f['share_value'] !== '' ? (float) $f['share_value'] + 0 : ''), 'text', ['inputmode' => 'decimal', 'placeholder' => 'Ex. : 10 ou 300 000']) ?>
-    <?= field_select('share_currency', 'Devise', CURRENCIES, $f['share_currency']) ?>
+    <div class="not-part"><?= field_select('share_currency', 'Devise', CURRENCIES, $f['share_currency']) ?></div>
   </div>
+  <div class="not-part">
   <?php $selActs = line_activities($f) ?? []; ?>
   <div class="field"><span>Sur quelle(s) activité(s) ? <small class="muted">(rien de coché = toutes)</small></span></div>
   <div class="checks">
@@ -251,6 +258,7 @@ $selEnv = (string) input('envelope', $f['envelope']);
     <label class="check"><input type="radio" name="per_activity" value="1" <?= !empty($f['per_activity']) ? 'checked' : '' ?>> pour chacune (additionné)</label>
   </div>
   <?php endif; ?>
+  </div>
   <?= account_field("D'où prendre l'argent ?", $accounts, $f['account_id']) ?>
   <?= field_input('share_since', 'À partir du (ou date prévue si une seule fois)', $f['share_since'] ?: date('Y-m-01'), 'date') ?>
   <p class="muted" style="font-size:13px;margin-top:0">Pourcentage : part de l'enveloppe choisie (ex. Justice : 10 % des 50 % de la Rémunération de sa moto). % de la part d'une autre ligne : pris dans la part de quelqu'un (ex. dîme 10 % de la part du propriétaire), qui touche le reste. Montant par mois : l'application calcule le montant par jour et le pourcentage équivalent. Une seule fois : la ligne reste affichée jusqu'à ce qu'elle soit payée.</p>
