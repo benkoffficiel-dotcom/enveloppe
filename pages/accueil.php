@@ -50,6 +50,8 @@ $qs = fn(array $p) => url('accueil', array_filter(['a' => $activityId, 'vue' => 
   </div>
 </section>
 
+<?= action_grid(MAIN_ACTIONS, 'qa-grid qa-main') ?>
+
 <div class="filters">
   <?php foreach ($views as $k => $label): ?><a class="pill <?= $view === $k ? 'on' : '' ?>" href="<?= e($qs(['vue' => $k])) ?>"><?= e($label) ?></a><?php endforeach; ?>
   <?php if (count($views) === 2): ?><a class="pill" href="<?= e(url('reglages')) ?>#taux">+ Taux de change</a><?php endif; ?>
@@ -65,6 +67,9 @@ $qs = fn(array $p) => url('accueil', array_filter(['a' => $activityId, 'vue' => 
   </a>
 <?php endforeach; ?>
 </div>
+
+<h2>Services</h2>
+<?= action_grid(SERVICE_ACTIONS, 'qa-grid qa-card') ?>
 
 <?php if ($alerts): ?>
 <h2>Alertes</h2>

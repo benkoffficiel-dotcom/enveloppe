@@ -215,3 +215,12 @@ body.guest{background:linear-gradient(160deg,#312e81,#4338ca 45%,#0ea5e9)}
 .kind-form:has(input[name=kind][value=depense]:checked) .only-person{display:none}
 .reset-form:has(input[name=cible][value=tout]:checked) .reset-one{display:none}
 .reset-form:has(input[name=cible][value=activites]:checked) .reset-all{display:none}
+
+/* Actions façon application bancaire */
+.qa-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 16px}
+.qa-grid a{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 2px;color:var(--ink);font-size:12px;font-weight:600;text-align:center;line-height:1.2}
+.qa-ic{display:grid;place-items:center;width:52px;height:52px;border-radius:18px;color:var(--c);background:color-mix(in srgb,var(--c) 13%,var(--card));transition:transform .12s}
+.qa-ic .ic{width:24px;height:24px}
+.qa-grid a:active .qa-ic{transform:scale(.94)}
+.qa-main .qa-ic{color:#fff;background:linear-gradient(145deg,color-mix(in srgb,var(--c) 80%,#fff),var(--c));box-shadow:0 8px 18px color-mix(in srgb,var(--c) 35%,transparent);border-radius:50%}
+.qa-card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 6px;row-gap:12px}

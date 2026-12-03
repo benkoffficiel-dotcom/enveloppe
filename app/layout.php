@@ -73,6 +73,34 @@ function render_page(string $title, string $body, array $opts = []): void
 <?php
 }
 
+/** Grille d'actions façon application bancaire : [page, icône, libellé, couleur, paramètres]. */
+function action_grid(array $items, string $class = 'qa-grid'): string
+{
+    $h = '<nav class="' . $class . '">';
+    foreach ($items as $it) {
+        $h .= '<a href="' . e(url($it[0], $it[4] ?? []) . (isset($it[5]) ? '#' . $it[5] : '')) . '"><span class="qa-ic" style="--c:' . $it[3] . '">' . icon($it[1]) . '</span><span>' . e($it[2]) . '</span></a>';
+    }
+    return $h . '</nav>';
+}
+
+const MAIN_ACTIONS = [
+    ['entree', 'in', 'Encaisser', '#10b981'],
+    ['depense', 'out', 'Dépenser', '#f43f5e'],
+    ['transfert', 'swap', 'Transférer', '#8b5cf6'],
+    ['conseiller', 'sparkle', 'Conseiller', '#f59e0b'],
+];
+
+const SERVICE_ACTIONS = [
+    ['engagements', 'pie', 'Budget', '#6366f1'],
+    ['engagements', 'users', 'Équipe', '#0ea5e9', [], 'equipe'],
+    ['comptes', 'bank', 'Mes comptes', '#0369a1'],
+    ['activites', 'briefcase', 'Activités', '#334155'],
+    ['rapports', 'chart', 'Rapports', '#059669'],
+    ['mouvement', 'cash', 'Déplacer', '#14b8a6'],
+    ['alertes', 'alert', 'Alertes', '#e11d48'],
+    ['reglages', 'gear', 'Réglages', '#64748b'],
+];
+
 /* ---------- Petits composants de formulaire ---------- */
 
 function field_select(string $name, string $label, array $options, mixed $selected = null, array $attrs = []): string
