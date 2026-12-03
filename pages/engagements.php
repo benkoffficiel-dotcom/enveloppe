@@ -134,7 +134,7 @@ const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en
 <?php $groups = ['Équipe : paie de chacun' => array_filter($shown, fn($o) => is_person_line($o['b'])),
     'Autres dépenses prévues' => array_filter($shown, fn($o) => !is_person_line($o['b']))];
 foreach ($groups as $gTitle => $gItems): if (!$gItems) continue; ?>
-<h2><?= e($gTitle) ?></h2>
+<h2 id="<?= str_starts_with($gTitle, 'Équipe') ? 'equipe' : 'autres' ?>"><?= e($gTitle) ?></h2>
 <?php foreach ($gItems as $o): $b = $o['b']; $s = $o['s']; $c = $s['currency']; $envInfo = ENVELOPES[$b['envelope']]; $st = BUDGET_STATUS[$s['status']]; $once = $b['share_mode'] === 'ponctuel'; ?>
 <div class="card">
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
