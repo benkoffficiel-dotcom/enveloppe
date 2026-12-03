@@ -20,6 +20,16 @@ if (is_post()) {
             }
             redirect(url('reglages'));
         }
+    } elseif ($form === 'reinitialiser') {
+        if (mb_strtoupper(trim((string) input('confirm'))) !== 'RECOMMENCER') {
+            $error = 'Pour réinitialiser, écrivez RECOMMENCER dans la case.';
+        } elseif (!password_verify((string) input('reset_password'), $user['password_hash'])) {
+            $error = 'Mot de passe incorrect : rien n\'a été effacé.';
+        } else {
+            reset_user_space($uid, $user['name']);
+            flash('Votre espace a été réinitialisé : tout est effacé et les réglages sont revenus par défaut. Vous pouvez recommencer.');
+            redirect(url('accueil'));
+        }
     } elseif ($form === 'taux') {
         $rate = parse_amount(input('usd_rate'));
         q('UPDATE users SET usd_rate = ? WHERE id = ?', [$rate > 0 ? $rate : null, $uid]);
@@ -157,4 +167,13 @@ $days = array_slice(DAYS_FR, 1, null, true);
   <?= field_input('current_password', 'Mot de passe actuel (pour en changer)', '', 'password', ['autocomplete' => 'current-password']) ?>
   <?= field_input('password', 'Nouveau mot de passe', '', 'password', ['autocomplete' => 'new-password', 'minlength' => 8]) ?>
   <button class="btn btn-primary btn-block">Enregistrer</button>
+</form>
+
+<h2 id="reinitialiser" style="color:#dc2626"><?= icon('alert') ?> Recommencer à zéro</h2>
+<form method="post" class="card" style="border:1px solid #fca5a5">
+  <?= csrf_field() ?><input type="hidden" name="form" value="reinitialiser">
+  <p style="margin-top:0">Efface <b>toutes</b> vos données : activités, entrées, dépenses, transferts, comptes, budget, équipe, conseiller, alertes et reçus. Les pourcentages (10/50/18/22), les catégories, le taux et le rapport reviennent par défaut. Votre compte (e-mail et mot de passe) est conservé. <b>C'est définitif.</b></p>
+  <?= field_input('confirm', 'Écrivez RECOMMENCER', '', 'text', ['required' => true, 'autocomplete' => 'off', 'placeholder' => 'RECOMMENCER']) ?>
+  <?= field_input('reset_password', 'Votre mot de passe', '', 'password', ['required' => true, 'autocomplete' => 'current-password']) ?>
+  <button class="btn btn-danger btn-block"><?= icon('x') ?>Tout effacer et recommencer</button>
 </form>
