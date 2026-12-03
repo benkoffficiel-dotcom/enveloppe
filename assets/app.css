@@ -213,3 +213,5 @@ body.guest{background:linear-gradient(160deg,#312e81,#4338ca 45%,#0ea5e9)}
 .checks .check:has(input:checked){border-color:var(--primary);background:color-mix(in srgb,var(--primary) 8%,var(--card))}
 .kind-form:has(input[name=kind][value=personne]:checked) .only-charge{display:none}
 .kind-form:has(input[name=kind][value=depense]:checked) .only-person{display:none}
+.reset-form:has(input[name=cible][value=tout]:checked) .reset-one{display:none}
+.reset-form:has(input[name=cible][value=activites]:checked) .reset-all{display:none}

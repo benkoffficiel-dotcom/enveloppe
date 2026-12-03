@@ -26,8 +26,19 @@ if (is_post()) {
         } elseif (!password_verify((string) input('reset_password'), $user['password_hash'])) {
             $error = 'Mot de passe incorrect : rien n\'a été effacé.';
         } else {
-            reset_user_space($uid, $user['name']);
-            flash('Votre espace a été réinitialisé : tout est effacé et les réglages sont revenus par défaut. Vous pouvez recommencer.');
+            $acts = user_activities($uid, true);
+            $chosen = array_values(array_filter(array_map('intval', (array) ($_POST['reset_acts'] ?? [])), fn($i) => isset($acts[$i])));
+            if (input('cible') === 'activites' && !$chosen) {
+                flash('Cochez au moins une activité à recommencer : rien n\'a été effacé.', 'err');
+            } elseif (input('cible') === 'activites') {
+                $del = input('supprimer_activite') === '1';
+                foreach ($chosen as $aid) reset_activity($uid, $aid, $del);
+                $names = implode(', ', array_map(fn($i) => '« ' . $acts[$i]['name'] . ' »', $chosen));
+                flash($names . ($del ? ' : supprimée(s) avec toutes leurs opérations.' : ' : remise(s) à zéro, les opérations sont effacées, les activités et leurs réglages restent.') . ' Les autres activités ne changent pas.');
+            } else {
+                reset_user_space($uid, $user['name']);
+                flash('Votre espace a été réinitialisé : tout est effacé et les réglages sont revenus par défaut. Vous pouvez recommencer.');
+            }
             redirect(url('accueil'));
         }
     } elseif ($form === 'taux') {
@@ -170,9 +181,19 @@ $days = array_slice(DAYS_FR, 1, null, true);
 </form>
 
 <h2 id="reinitialiser" style="color:#dc2626"><?= icon('alert') ?> Recommencer à zéro</h2>
-<form method="post" class="card" style="border:1px solid #fca5a5">
+<form method="post" class="card reset-form" style="border:1px solid #fca5a5">
   <?= csrf_field() ?><input type="hidden" name="form" value="reinitialiser">
-  <p style="margin-top:0">Efface <b>toutes</b> vos données : activités, entrées, dépenses, transferts, comptes, budget, équipe, conseiller, alertes et reçus. Les pourcentages (10/50/18/22), les catégories, le taux et le rapport reviennent par défaut. Votre compte (e-mail et mot de passe) est conservé. <b>C'est définitif.</b></p>
+  <div class="field"><span>Que voulez-vous recommencer ?</span></div>
+  <div class="checks">
+    <label class="check"><input type="radio" name="cible" value="tout" checked> Tout mon espace</label>
+    <label class="check"><input type="radio" name="cible" value="activites"> Une ou plusieurs activités</label>
+  </div>
+  <div class="checks reset-one">
+    <?php foreach (user_activities($uid, true) as $a): ?><label class="check"><input type="checkbox" name="reset_acts[]" value="<?= $a['id'] ?>"> <?= e($a['name']) ?></label><?php endforeach; ?>
+  </div>
+  <label class="check reset-one"><input type="checkbox" name="supprimer_activite" value="1"> Supprimer aussi ces activités elles-mêmes</label>
+  <p class="muted reset-one" style="margin-top:0;font-size:13px">Activités cochées : leurs entrées, dépenses, transferts, imports et les lignes de budget qui ne concernent qu'elles sont effacés. Les activités et leurs connecteurs restent (un connecteur réimporte depuis sa date de début), sauf si vous cochez la case. Les autres activités ne changent pas.</p>
+  <p class="reset-all" style="margin-top:0">Tout mon espace : efface <b>toutes</b> vos données : activités, entrées, dépenses, transferts, comptes, budget, équipe, conseiller, alertes et reçus. Les pourcentages (10/50/18/22), les catégories, le taux et le rapport reviennent par défaut. Votre compte (e-mail et mot de passe) est conservé. <b>C'est définitif.</b></p>
   <?= field_input('confirm', 'Écrivez RECOMMENCER', '', 'text', ['required' => true, 'autocomplete' => 'off', 'placeholder' => 'RECOMMENCER']) ?>
   <?= field_input('reset_password', 'Votre mot de passe', '', 'password', ['required' => true, 'autocomplete' => 'current-password']) ?>
   <button class="btn btn-danger btn-block"><?= icon('x') ?>Tout effacer et recommencer</button>
