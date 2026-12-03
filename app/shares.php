@@ -2,27 +2,154 @@
 declare(strict_types=1);
 
 /*
- * Engagements : dans chacune des enveloppes (Rémunération, Impôts et charges, Fonctionnement),
+ * Budget du mois (lignes prévues, appelées aussi engagements) : dans chacune des enveloppes (Rémunération, Impôts et charges, Fonctionnement),
  * une personne ou une charge peut recevoir
  *  - un pourcentage de l'enveloppe (ex. Justice : 10 % des 50 % de la Rémunération), ou
- *  - un montant fixe par mois (ex. loyer 300 000 FC), converti en montant par jour et en pourcentage équivalent.
+ *  - un montant fixe par mois (ex. loyer 300 000 FC), converti en montant par jour et en pourcentage équivalent, ou
+ *  - un montant une seule fois, à une date (ex. réparation prévue le 15).
+ * Une dépense reliée à la ligne la fait passer de « Prévu » à « Payé en partie » puis « Payé ».
  * L'engagement peut porter sur une seule activité (ex. une moto) ou sur toutes,
  * et précise le compte d'où sortir l'argent (caisse, banque, Mobile Money).
  */
 
-const SHARE_MODES = ['aucune' => 'Pas de montant prévu', 'pourcentage' => "% de l'enveloppe", 'mensuel' => 'Montant fixe par mois'];
+const SHARE_MODES = ['jour' => 'Montant par jour', 'semaine' => 'Montant par semaine', 'mensuel' => 'Montant par mois', 'annuel' => 'Montant par an',
+    'pourcentage' => "% de l'enveloppe", 'ponctuel' => 'Une seule fois, à une date', 'aucune' => 'Pas de montant prévu'];
+const FIXED_MODES = ['jour' => 'par jour', 'semaine' => 'par semaine', 'mensuel' => 'par mois', 'annuel' => 'par an'];
+const BUDGET_PERIODS = ['jour' => "Aujourd'hui", 'semaine' => 'Cette semaine', 'mois' => 'Mois', 'annee' => 'Année'];
 
-/** Montant attribué à une enveloppe par les entrées d'une période, pour une activité ou toutes. */
-function envelope_allocated(int $uid, string $envelope, ?int $activityId, string $currency, string $from, string $to): float
+/** Montant par jour d'une ligne à montant fixe, à une date donnée. */
+function line_per_day(array $b, string $date): float
+{
+    $v = line_value($b);
+    return match ($b['share_mode']) {
+        'jour' => $v,
+        'semaine' => $v / 7,
+        'annuel' => $v / (date('L', strtotime($date)) ? 366 : 365),
+        default => $v / (int) date('t', strtotime($date)),
+    };
+}
+
+/** Équivalents [jour, semaine, mois, an] d'une ligne (exacts pour un montant fixe, estimés pour un %). */
+function line_equivalents(array $b, array $s): array
+{
+    $v = line_value($b);
+    return match ($b['share_mode']) {
+        'jour' => [$v, $v * 7, $v * $s['days'], $v * 365],
+        'semaine' => [$v / 7, $v, $v * 52 / 12, $v * 52],
+        'mensuel' => [$v / $s['days'], $v * 12 / 52, $v, $v * 12],
+        'annuel' => [$v / 365, $v / 52, $v / 12, $v],
+        default => [$s['per_day'], $s['per_day'] * 7, $s['per_day'] * $s['days'], $s['per_day'] * 365],
+    };
+}
+
+/** Bornes d'une période autour d'une date : jour, semaine (lundi-dimanche), mois, année. */
+function period_bounds(string $period, string $date): array
+{
+    $t = strtotime($date);
+    return match ($period) {
+        'jour' => [$date, $date],
+        'semaine' => [date('Y-m-d', strtotime('monday this week', $t)), date('Y-m-d', strtotime('sunday this week', $t))],
+        'annee' => [date('Y-01-01', $t), date('Y-12-31', $t)],
+        default => [date('Y-m-01', $t), date('Y-m-t', $t)],
+    };
+}
+
+function days_between(string $from, string $to): int
+{
+    return $to < $from ? 0 : (int) round((strtotime($to) - strtotime($from)) / 86400) + 1;
+}
+
+/**
+ * Budget sur une période quelconque : [envelope][currency] => reçu, prévu, payé, à payer.
+ * Prévu : montant par jour × jours couverts ; % × entrées de la période ; ponctuel si sa date tombe dedans.
+ */
+function budget_period(int $uid, string $from, string $to): array
+{
+    $out = [];
+    foreach (ENVELOPES as $k => $_) {
+        if ($k === 'benefice') continue;
+        foreach (array_keys(CURRENCIES) as $c) {
+            $out[$k][$c] = ['alloc' => envelope_allocated($uid, $k, null, $c, $from, $to), 'engaged' => 0.0, 'paid' => 0.0, 'left' => 0.0];
+        }
+    }
+    foreach (all("SELECT * FROM beneficiaries WHERE user_id = ? AND archived = 0 AND share_mode <> 'aucune'", [$uid]) as $b) {
+        if (!isset($out[$b['envelope']])) continue;
+        $c = $b['share_currency'] ?: 'FC';
+        $since = $b['share_since'] ?: $from;
+        $f = max($from, $since);
+        if ($b['share_mode'] === 'ponctuel') {
+            $due = ($since >= $from && $since <= $to) ? line_value($b) : 0.0;
+        } elseif ($b['share_mode'] === 'pourcentage') {
+            $due = $f <= $to ? envelope_allocated($uid, $b['envelope'], line_activities($b), $c, $f, $to) * line_value($b) / 100 : 0.0;
+        } else {
+            $due = 0.0;
+            for ($d = $f; $d <= $to; $d = date('Y-m-01', strtotime($d . ' +1 month'))) {   // mois par mois (jours différents)
+                $end = min($to, date('Y-m-t', strtotime($d)));
+                $due += line_per_day($b, $d) * days_between($d, $end);
+            }
+        }
+        $paid = beneficiary_paid($uid, (int) $b['id'], $c, $from, $to);
+        $out[$b['envelope']][$c]['engaged'] += $due;
+        $out[$b['envelope']][$c]['paid'] += $paid;
+        $out[$b['envelope']][$c]['left'] += max(0, $due - $paid);
+    }
+    return $out;
+}
+
+/** Activités d'une ligne de budget (null = toutes). */
+function line_activities(array $b): ?array
+{
+    $ids = array_values(array_filter(array_map('intval', explode(',', (string) ($b['activity_ids'] ?? $b['activity_id'] ?? '')))));
+    return $ids ?: null;
+}
+
+/** La ligne concerne-t-elle cette activité ? */
+function line_covers(array $b, ?int $activityId): bool
+{
+    $ids = line_activities($b);
+    return !$activityId || !$ids || in_array($activityId, $ids, true);
+}
+
+/** Description courte : « 10 % de Rémunération », « 25 000 FC par moto par semaine (total 50 000 FC) », « 150 000 FC une fois, le 15/12 ». */
+function line_label(array $b): string
+{
+    $c = $b['share_currency'] ?: 'FC';
+    if ($b['share_mode'] === 'pourcentage') return ((float) $b['share_value'] + 0) . ' % de « ' . env_label($b['envelope']) . ' »';
+    $txt = money($b['share_value'], $c);
+    if (!empty($b['per_activity']) && count(line_activities($b) ?? []) > 1) $txt .= ' par activité (total ' . money(line_value($b), $c) . ')';
+    return $txt . ($b['share_mode'] === 'ponctuel' ? ' une fois, le ' . date_fr($b['share_since']) : ' ' . (FIXED_MODES[$b['share_mode']] ?? ''));
+}
+
+/** Noms des activités d'une ligne : « Moto 1 et Moto 2 », ou « toutes les activités ». */
+function line_activity_names(array $b, array $acts): string
+{
+    $ids = line_activities($b);
+    if (!$ids) return 'toutes les activités';
+    $names = array_map(fn($id) => $acts[$id]['name'] ?? '?', $ids);
+    $last = array_pop($names);
+    return $names ? implode(', ', $names) . ' et ' . $last : $last;
+}
+
+/** Montant total de la ligne : un montant « pour chaque activité » est multiplié par le nombre d'activités cochées. */
+function line_value(array $b): float
+{
+    $v = (float) $b['share_value'];
+    $n = count(line_activities($b) ?? []);
+    return $b['share_mode'] !== 'pourcentage' && !empty($b['per_activity']) && $n > 1 ? $v * $n : $v;
+}
+
+/** Montant attribué à une enveloppe par les entrées d'une période, pour une activité, plusieurs, ou toutes. */
+function envelope_allocated(int $uid, string $envelope, int|array|null $activity, string $currency, string $from, string $to): float
 {
     $sql = "SELECT COALESCE(SUM(amount), 0) FROM movements WHERE user_id = ? AND envelope = ? AND kind = 'entree' AND currency = ? AND op_date BETWEEN ? AND ?";
     $p = [$uid, $envelope, $currency, $from, $to];
-    if ($activityId) { $sql .= ' AND activity_id = ?'; $p[] = $activityId; }
+    $ids = is_int($activity) ? [$activity] : ($activity ?: []);
+    if ($ids) { $sql .= ' AND activity_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'; array_push($p, ...$ids); }
     return (float) scalar($sql, $p);
 }
 
 /** Rémunération attribuée (raccourci). */
-function remuneration_allocated(int $uid, ?int $activityId, string $currency, string $from, string $to): float
+function remuneration_allocated(int $uid, int|array|null $activityId, string $currency, string $from, string $to): float
 {
     return envelope_allocated($uid, 'remuneration', $activityId, $currency, $from, $to);
 }
@@ -42,7 +169,7 @@ function share_for_month(int $uid, array $b, string $month): array
     $elapsed = $isCurrent ? (int) date('j') : ($month < date('Y-m') ? $daysInMonth : 0);
     $to = date('Y-m-t', strtotime($from));
     $cur = $b['share_currency'] ?: 'FC';
-    $aid = $b['activity_id'] ? (int) $b['activity_id'] : null;
+    $aid = line_activities($b);
     $since = $b['share_since'] ?: null;
     $effFrom = $since && $since > $from ? $since : $from;
     $active = $b['share_mode'] !== 'aucune' && (!$since || $since <= $to);
@@ -65,7 +192,7 @@ function share_for_month(int $uid, array $b, string $month): array
     if (!$active) {
         return $r;
     }
-    $value = (float) $b['share_value'];
+    $value = line_value($b);
     $activeDays = $daysInMonth - ((int) date('j', strtotime($effFrom)) - 1);
     if ($b['share_mode'] === 'pourcentage') {
         $r['pct'] = $value;
@@ -73,19 +200,38 @@ function share_for_month(int $uid, array $b, string $month): array
         $r['due'] = $isCurrent ? ($projected * $value / 100) * $activeDays / $daysInMonth : $r['earned'];
         $r['per_day'] = $elapsed > 0 ? $r['earned'] / max(1, min($elapsed, $activeDays)) : $projected * $value / 100 / $daysInMonth;
     } else {
-        $r['per_day'] = $value / $daysInMonth;
+        $r['per_day'] = line_per_day($b, $from);
         $r['due'] = $r['per_day'] * $activeDays;                       // dû pour le mois (au prorata si début en cours de mois)
         $daysEarned = max(0, min($elapsed, $daysInMonth) - ((int) date('j', strtotime($effFrom)) - 1));
         $r['earned'] = $r['per_day'] * $daysEarned;
-        $r['pct'] = $projected > 0 ? $value / $projected * 100 : null;
+        $r['pct'] = $projected > 0 ? $r['per_day'] * $daysInMonth / $projected * 100 : null;
     }
     return $r;
+}
+
+/** Ligne prévue une seule fois : affichée le mois prévu, puis les mois suivants tant qu'elle n'est pas payée. */
+function one_off_for_month(int $uid, array $b, string $month): ?array
+{
+    $due = $b['share_since'] ?: date('Y-m-d');
+    $dueMonth = substr($due, 0, 7);
+    if ($month < $dueMonth) return null;
+    $cur = $b['share_currency'] ?: 'FC';
+    $to = date('Y-m-t', strtotime($month . '-01'));
+    $value = line_value($b);
+    $paidBefore = (float) scalar("SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE user_id = ? AND beneficiary_id = ? AND cancelled_at IS NULL AND currency = ? AND op_date < ?",
+        [$uid, $b['id'], $cur, $month . '-01']);
+    if ($month > $dueMonth && $paidBefore >= $value - 0.004) return null;
+    $paidAll = (float) scalar("SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE user_id = ? AND beneficiary_id = ? AND cancelled_at IS NULL AND currency = ? AND op_date <= ?",
+        [$uid, $b['id'], $cur, $to]);
+    return ['month' => $month, 'currency' => $cur, 'active' => true, 'remuneration' => 0.0, 'projected' => 0.0, 'paid' => $paidAll - $paidBefore,
+        'due' => $month === $dueMonth ? $value : 0.0, 'earned' => $value, 'per_day' => 0.0, 'pct' => null, 'days' => 0, 'elapsed' => 0,
+        'arrears' => $month === $dueMonth ? 0.0 : $value - $paidBefore, 'due_date' => $due, 'remaining' => $value - $paidAll];
 }
 
 /** Reste à payer des mois précédents (depuis la date de début de la part). */
 function share_arrears(int $uid, array $b, string $beforeMonth): float
 {
-    if ($b['share_mode'] === 'aucune' || !$b['share_since']) {
+    if (in_array($b['share_mode'], ['aucune', 'ponctuel'], true) || !$b['share_since']) {
         return 0.0;
     }
     $total = 0.0;
@@ -104,9 +250,15 @@ function shares_overview(int $uid, string $month): array
     $out = [];
     foreach (all("SELECT * FROM beneficiaries WHERE user_id = ? AND archived = 0 AND share_mode <> 'aucune'
         ORDER BY FIELD(envelope, 'remuneration', 'impots', 'fonctionnement'), name", [$uid]) as $b) {
-        $s = share_for_month($uid, $b, $month);
-        $s['arrears'] = share_arrears($uid, $b, $month);
-        $s['remaining'] = $s['due'] + $s['arrears'] - $s['paid'];
+        if ($b['share_mode'] === 'ponctuel') {
+            $s = one_off_for_month($uid, $b, $month);
+            if (!$s) continue;
+        } else {
+            $s = share_for_month($uid, $b, $month);
+            $s['arrears'] = share_arrears($uid, $b, $month);
+            $s['remaining'] = $s['due'] + $s['arrears'] - $s['paid'];
+        }
+        $s['status'] = $s['remaining'] <= 0.004 ? 'paye' : ($s['paid'] > 0.004 ? 'partiel' : 'prevu');
         $out[] = ['b' => $b, 's' => $s];
     }
     return $out;

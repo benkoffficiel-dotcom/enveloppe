@@ -143,7 +143,7 @@ function advisor_figures(int $uid, string $env, ?int $actId, string $cur, ?int $
         $b = $it['b'];
         if ($b['envelope'] !== $env || $it['s']['currency'] !== $cur || $it['s']['remaining'] <= 0.5) continue;
         if ($exceptBen && (int) $b['id'] === $exceptBen) continue;
-        if ($actId && $b['activity_id'] && (int) $b['activity_id'] !== $actId) continue;
+        if (!line_covers($b, $actId)) continue;
         $reserved[] = ['name' => $b['name'], 'amount' => $it['s']['remaining']];
     }
     $res = array_sum(array_column($reserved, 'amount'));
@@ -326,7 +326,9 @@ function advisor_evaluate(int $uid, array $acts, array $c, ?array $ben): array
     $chips = [];
 
     // Activité : celle citée, celle de l'engagement, ou celle qui a le plus dans cette enveloppe.
-    $actId = $c['act'] ?? ($ben && $ben['activity_id'] ? (int) $ben['activity_id'] : null);
+    $benActs = $ben ? line_activities($ben) : null;
+    $actId = $c['act'] ?? ($benActs && count($benActs) === 1 ? $benActs[0] : null);
+    if (!$actId && $benActs) $acts = array_intersect_key($acts, array_flip($benActs)) ?: $acts;
     $actNote = '';
     if (!$actId) {
         [$best, $perAct] = advisor_best_activity($uid, $acts, $env, $cur);
