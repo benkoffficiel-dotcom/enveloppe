@@ -211,7 +211,7 @@ function line_label(array $b): string
 {
     $c = $b['share_currency'] ?: 'FC';
     $kids = line_children($b);
-    $minus = $kids ? ', moins ' . implode(' et ', array_map(fn($k) => ((float) $k['share_value'] + 0) . ' % ' . $k['name'], $kids)) : '';
+    $minus = $kids ? ', dont ' . (children_pct($b) + 0) . ' % subdivisé' : '';
     if ($b['share_mode'] === 'part_de') {
         $p = line_parent($b);
         return ((float) $b['share_value'] + 0) . ' % de la part de « ' . ($p['name'] ?? '?') . ' »' . $minus;

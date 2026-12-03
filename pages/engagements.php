@@ -89,6 +89,57 @@ if (!preg_match('/^\d{4}-\d{2}$/', $month)) $month = date('Y-m');
 $from = $month . '-01';
 $to = date('Y-m-t', strtotime($from));
 $overview = shares_overview($uid, $month);
+$ovById = [];
+foreach ($overview as $o) $ovById[(int) $o['b']['id']] = $o;
+
+/** Lien « Payer » prérempli pour une ligne du budget. */
+function pay_url(array $b, array $s, string $month): string
+{
+    $c = $s['currency'];
+    $amt = $c === 'USD' ? number_format(ceil($s['remaining'] * 100) / 100, 2, ',', '') : (string) ceil($s['remaining']);
+    $aids = line_activities($b) ?? [];
+    return url('depense', array_filter(['envelope' => $b['envelope'], 'beneficiary_id' => $b['id'], 'activity_id' => count($aids) === 1 ? $aids[0] : null,
+        'account_id' => $b['account_id'], 'amount' => $amt, 'currency' => $c, 'note' => $b['name'] . ($b['share_mode'] === 'ponctuel' ? '' : ' · ' . month_fr($month))]));
+}
+
+/**
+ * Répartition d'une ligne dans sa carte : cercle de couleurs (ce qui reste à la ligne + chaque subdivision, total 100 %)
+ * et la liste des subdivisions, chacune dépliable si elle est elle-même subdivisée.
+ */
+function render_split(array $b, array $ovById, string $month, int $depth = 0): string
+{
+    $kids = line_children($b);
+    if (!$kids) return '';
+    $palette = ['#6366f1', '#f59e0b', '#10b981', '#ec4899', '#0ea5e9', '#8b5cf6', '#ef4444', '#14b8a6'];
+    $keep = max(0.0, 100 - children_pct($b));
+    $total = array_sum(array_map(fn($k) => (float) $k['share_value'], $kids));
+    $segs = [];
+    $at = 0.0;
+    foreach ($kids as $i => $k) {
+        $w = (float) $k['share_value'];
+        $segs[] = $palette[$i % count($palette)] . ' ' . round($at, 2) . '% ' . round($at + $w, 2) . '%';
+        $at += $w;
+    }
+    if ($keep > 0.004) $segs[] = 'var(--line) ' . round($at, 2) . '% 100%';
+    $c = $ovById[(int) $b['id']]['s']['currency'] ?? 'FC';
+    $h = '<div class="rep' . ($depth ? ' rep-sub' : '') . '">';
+    $h .= '<div class="rep-head"><div class="rep-donut" style="background:conic-gradient(' . implode(',', $segs) . ')"><span><b>' . e(number_format(min(100, $total), 0, ',', ' ')) . ' %</b><small>réparti</small></span></div>';
+    $h .= '<div class="rep-title"><b>' . ($depth ? 'Subdivisé en' : 'Répartition de cette part') . '</b><small class="muted">'
+        . ($total > 100.004 ? '<span class="neg">Attention : plus de 100 %</span>' : ($keep > 0.004 ? e(number_format($keep, 1, ',', ' ')) . ' % reste à « ' . e($b['name']) . ' »' : 'Tout est réparti'))
+        . '</small></div></div><ul class="rep-list">';
+    foreach ($kids as $i => $k) {
+        $o = $ovById[(int) $k['id']] ?? null;
+        $sk = $o['s'] ?? null;
+        $sub = render_split($k, $ovById, $month, $depth + 1);
+        $row = '<span class="dot" style="background:' . $palette[$i % count($palette)] . '"></span><span class="grow"><b>' . e($k['name']) . '</b> <small class="muted">' . e((string) ((float) $k['share_value'] + 0)) . ' %</small>'
+            . ($sk ? '<br><small class="muted">' . money($sk['due'], $sk['currency']) . ' ce mois' . ($sk['status'] === 'reparti' ? ' · réparti' : ' · reste ' . money(max(0, $sk['remaining']), $sk['currency'])) . '</small>' : '') . '</span>';
+        $acts = '<a class="btn btn-ghost btn-xs" href="' . e(url('engagements', ['modifier' => $k['id']])) . '#form" aria-label="Modifier">' . icon('edit') . '</a>';
+        if ($sk && $sk['remaining'] > 0.004 && $sk['status'] !== 'reparti') $acts .= '<a class="btn btn-primary btn-xs" href="' . e(pay_url($k, $sk, $month)) . '">Payer</a>';
+        $more = $sub . (line_depth($k) < MAX_SUB_LEVELS ? '<a class="btn btn-ghost btn-xs" href="' . e(url('engagements', ['type' => 'depense', 'share_mode' => 'part_de', 'parent_id' => $k['id']])) . '#form">' . icon('plus') . 'Subdiviser « ' . e($k['name']) . ' »</a>' : '');
+        $h .= '<li><details' . ($sub ? ' open' : '') . '><summary>' . $row . '<span class="rep-acts">' . $acts . '</span></summary>' . $more . '</details></li>';
+    }
+    return $h . '</ul></div>';
+}
 $filter = (string) input('env', '');
 if ($filter !== '' && !isset($spendable[$filter])) $filter = '';
 $editId = int_input('modifier');
@@ -149,7 +200,7 @@ const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en
   <?php foreach ($spendable as $k => $env): ?><a class="pill <?= $filter === $k ? 'on' : '' ?>" href="<?= e(url('engagements', ['m' => $month, 'env' => $k])) ?>"><?= e($env['label']) ?></a><?php endforeach; ?>
 </div>
 
-<?php $shown = array_filter($overview, fn($o) => $filter === '' || $o['b']['envelope'] === $filter); ?>
+<?php $shown = array_filter($overview, fn($o) => ($filter === '' || $o['b']['envelope'] === $filter) && !($o['b']['share_mode'] === 'part_de' && line_root($o['b']))); ?>
 <?php if (!$shown): ?>
   <div class="card"><?= empty_state('users', "Rien de prévu ici. Exemples : Justice, 10 % de la Rémunération de sa moto ; un loyer de 300 000 FC par mois ; une réparation de 150 000 FC le 15.") ?></div>
 <?php endif; ?>
@@ -204,10 +255,9 @@ foreach ($groups as $gTitle => $gItems): if (!$gItems) continue; ?>
     <?php endif; ?>
   </div>
   <?php endif; ?>
-  <?php if (in_array($b['share_mode'], PARENT_MODES, true)): ?>
-  <?php if (line_depth($b) < MAX_SUB_LEVELS): ?>
-  <a class="btn btn-ghost btn-sm btn-block" style="margin-top:10px" href="<?= e(url('engagements', ['type' => 'depense', 'share_mode' => 'part_de', 'parent_id' => $b['id']])) ?>#form"><?= icon('pie') ?><?= $b['share_mode'] === 'part_de' ? 'Répartir cette part' : 'Prélever une part (dîme, dons…)' ?></a>
-  <?php endif; ?>
+  <?= render_split($b, $ovById, $month) ?>
+  <?php if (in_array($b['share_mode'], PARENT_MODES, true) && line_depth($b) < MAX_SUB_LEVELS): ?>
+  <a class="btn btn-ghost btn-sm btn-block" style="margin-top:10px" href="<?= e(url('engagements', ['type' => 'depense', 'share_mode' => 'part_de', 'parent_id' => $b['id']])) ?>#form"><?= icon('pie') ?><?= line_children($b) ? 'Ajouter une subdivision' : 'Subdiviser cette part (dîme, dons…)' ?></a>
   <?php endif; ?>
   <?php if ($b['share_mode'] !== 'part_de' && count($acts) > 1): ?>
   <details class="copy-line"><summary class="btn btn-ghost btn-sm btn-block"><?= icon('plus') ?>Copier vers une autre activité</summary>
