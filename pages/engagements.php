@@ -66,7 +66,9 @@ if (is_post()) {
     elseif ($mode === 'part_de' && !$parent) $error = 'Choisissez la ligne dans laquelle prendre ce pourcentage (une part en % ou un montant régulier).';
     elseif ($mode === 'part_de' && $b && line_is_above($b, $parent)) $error = 'Impossible : « ' . $parent['name'] . ' » est déjà prélevé dans cette ligne.';
     elseif ($mode === 'part_de' && line_depth($parent) >= MAX_SUB_LEVELS) $error = 'Trop de niveaux : on peut prélever au plus ' . MAX_SUB_LEVELS . ' fois l\'une dans l\'autre.';
-    elseif ($mode === 'part_de' && $taken + $value > 100) $error = 'Il ne reste que ' . (100 - $taken + 0) . ' % à prendre dans la part de « ' . $parent['name'] . ' ».';
+    elseif ($mode === 'part_de' && $taken + $value > 100.004) $error = 'Impossible de dépasser 100 % : il ne reste que ' . pct_txt(100 - $taken) . ' à répartir dans la part de « ' . $parent['name'] . ' ».';
+    elseif ($mode === 'pourcentage' && $value > ($left = envelope_pct_left($uid, $env, $cur, $aids ?: null, $acts, (int) $bid))[0] + 0.004)
+        $error = 'Impossible de dépasser 100 % de « ' . env_label($env) . ' »' . ($left[1] ? ' pour ' . $left[1] : '') . ' : il ne reste que ' . pct_txt($left[0]) . ' à répartir.';
     elseif (isset(FIXED_MODES[$mode]) && $value <= 0) $error = 'Indiquez le montant à payer ' . FIXED_MODES[$mode] . '.';
     elseif ($mode === 'ponctuel' && $value <= 0) $error = 'Indiquez le montant prévu.';
     elseif ($mode === 'ponctuel' && $since === '') $error = 'Indiquez la date prévue.';
@@ -318,6 +320,33 @@ $selEnv = (string) input('envelope', $f['envelope']);
     <?= field_input('share_value', 'Pourcentage ou montant', input('share_value', $f['share_value'] !== null && $f['share_value'] !== '' ? (float) $f['share_value'] + 0 : ''), 'text', ['inputmode' => 'decimal', 'placeholder' => 'Ex. : 10 ou 300 000']) ?>
     <div class="not-part"><?= field_select('share_currency', 'Devise', CURRENCIES, $f['share_currency']) ?></div>
   </div>
+  <?php
+  $leftData = ['env' => [], 'parent' => []];
+  foreach ($spendable as $k => $_) foreach (array_keys(CURRENCIES) as $cc) $leftData['env'][$k][$cc] = array_map(fn($u) => round(100 - $u, 2), envelope_pct_used($uid, $k, $cc, $acts, (int) ($f['id'] ?? 0)));
+  foreach ($parents as $p) $leftData['parent'][$p['id']] = round(100 - (float) scalar("SELECT COALESCE(SUM(share_value), 0) FROM beneficiaries WHERE parent_id = ? AND user_id = ? AND share_mode = 'part_de' AND archived = 0 AND id <> ?", [$p['id'], $uid, (int) ($f['id'] ?? 0)]), 2);
+  ?>
+  <p id="pct-left" class="pct-left" hidden></p>
+  <script>
+  (function () {
+    var D = <?= json_encode($leftData) ?>, f = document.querySelector('.kind-form'), out = document.getElementById('pct-left');
+    function fmt(x) { return (Math.round(x * 100) / 100).toString().replace('.', ',') + ' %'; }
+    function upd() {
+      var mode = f.share_mode.value, v = parseFloat((f.share_value.value || '0').replace(',', '.')) || 0, left = null, what = '';
+      if (mode === 'part_de') { var pid = f.parent_id.value; if (pid && D.parent[pid] !== undefined) { left = D.parent[pid]; what = 'de cette part'; } }
+      else if (mode === 'pourcentage') {
+        var env = (f.querySelector('input[name=envelope]:checked') || {}).value, cur = f.share_currency.value, m = D.env[env] && D.env[env][cur];
+        if (m) { var ids = [].map.call(f.querySelectorAll('input[name="activity_ids[]"]:checked'), function (c) { return c.value; }); if (!ids.length) ids = ['0'];
+          left = Math.min.apply(null, ids.map(function (i) { return m[i] !== undefined ? m[i] : 100; })); what = 'de l\'enveloppe'; }
+      }
+      if (left === null) { out.hidden = true; return; }
+      out.hidden = false; var after = left - v;
+      out.className = 'pct-left ' + (after < -0.004 ? 'over' : (after < 0.004 ? 'full' : ''));
+      out.textContent = after < -0.004 ? 'Trop : il ne reste que ' + fmt(left) + ' ' + what + ' (100 % au maximum).'
+        : (v > 0 ? 'Après cette ligne, il restera ' + fmt(after) + ' ' + what + '.' : 'Il reste ' + fmt(left) + ' ' + what + ' à répartir.');
+    }
+    f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
+  })();
+  </script>
   <div class="not-part">
   <?php $selActs = line_activities($f) ?? []; ?>
   <div class="field"><span>Sur quelle(s) activité(s) ? <small class="muted">(rien de coché = toutes)</small></span></div>

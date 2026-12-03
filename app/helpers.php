@@ -185,3 +185,9 @@ function find_owned(string $table, ?int $id, int $uid): ?array
     }
     return one("SELECT * FROM $table WHERE id = ? AND user_id = ?", [$id, $uid]);
 }
+
+/** « 12,5 % » */
+function pct_txt(float $p): string
+{
+    return rtrim(rtrim(number_format($p, 2, ',', ' '), '0'), ',') . ' %';
+}
