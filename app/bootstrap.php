@@ -73,6 +73,8 @@ require __DIR__ . '/report.php';
 require __DIR__ . '/export.php';
 require __DIR__ . '/chart.php';
 require __DIR__ . '/forms.php';
+require __DIR__ . '/shares.php';
+require __DIR__ . '/advisor.php';
 require __DIR__ . '/layout.php';
 
 migrate();

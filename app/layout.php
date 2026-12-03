@@ -61,6 +61,7 @@ function render_page(string $title, string $body, array $opts = []): void
       <a href="<?= e(url('depense')) ?>"><span class="tile tile-out"><?= icon('out') ?></span>Dépense</a>
       <a href="<?= e(url('transfert')) ?>"><span class="tile tile-swap"><?= icon('swap') ?></span>Transfert entre enveloppes</a>
       <a href="<?= e(url('mouvement')) ?>"><span class="tile tile-acc"><?= icon('bank') ?></span>Déplacer de l'argent (caisse, banque…)</a>
+      <a href="<?= e(url('conseiller')) ?>"><span class="tile tile-neutral"><?= icon('sparkle') ?></span>Où prendre l'argent ? (conseiller)</a>
     </div>
     <button type="button" class="btn btn-ghost btn-block" data-close>Fermer</button>
   </div>

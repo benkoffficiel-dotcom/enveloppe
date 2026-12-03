@@ -64,23 +64,29 @@
     });
   });
 
-  // Catégories selon l'enveloppe choisie dans une dépense
-  var catSel = document.querySelector('select[name=category_id]');
-  function filterCats() {
-    if (!catSel) return;
-    var env = (document.querySelector('input[name=envelope]:checked') || {}).value;
-    var first = null;
-    Array.prototype.forEach.call(catSel.options, function (o) {
+  // Catégories et engagements selon l'enveloppe choisie dans une dépense
+  function filterByEnv(sel, env) {
+    if (!sel) return;
+    Array.prototype.forEach.call(sel.options, function (o) {
       var show = !o.dataset.env || o.dataset.env === env;
       o.hidden = !show; o.disabled = !show;
-      if (show && !first && o.value) first = o;
     });
-    if (catSel.selectedOptions[0] && catSel.selectedOptions[0].disabled) catSel.value = '';
-    var ben = document.getElementById('beneficiary-field');
-    if (ben) ben.hidden = env !== 'remuneration';
+    if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = '';
+  }
+  var catSel = document.querySelector('select[name=category_id]');
+  var benSel = document.querySelector('select[name=beneficiary_id]');
+  function filterCats() {
+    var env = (document.querySelector('input[name=envelope]:checked') || {}).value;
+    filterByEnv(catSel, env);
+    filterByEnv(benSel, env);
   }
   document.querySelectorAll('input[name=envelope]').forEach(function (r) { r.addEventListener('change', filterCats); });
   filterCats();
+  // Un engagement choisi propose son compte « d'où prendre l'argent »
+  if (benSel) benSel.addEventListener('change', function () {
+    var o = benSel.selectedOptions[0], acc = document.querySelector('select[name=account_id]');
+    if (o && o.dataset.account && acc) { acc.value = o.dataset.account; acc.dispatchEvent(new Event('change')); }
+  });
 
   // Pourcentages : total = 100
   var pctForm = document.getElementById('pct-form');

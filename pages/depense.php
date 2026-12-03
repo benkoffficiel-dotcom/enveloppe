@@ -28,8 +28,9 @@ if (is_post()) {
             } elseif ($catId && !one('SELECT id FROM categories WHERE id = ? AND user_id = ? AND envelope = ?', [$catId, $uid, $envelope])) {
                 $catId = null;
             }
-            $benId = $envelope === 'remuneration' ? int_input('beneficiary_id') : null;
-            if ($benId && !find_owned('beneficiaries', $benId, $uid)) $benId = null;
+            $benId = int_input('beneficiary_id');
+            $ben = $benId ? find_owned('beneficiaries', $benId, $uid) : null;
+            if (!$ben || $ben['envelope'] !== $envelope) $benId = null;
             $receipt = store_receipt($uid, $_FILES['receipt'] ?? null);
             create_expense($uid, $d + [
                 'envelope' => $envelope, 'kind' => $isWithdrawal ? 'retrait_benefice' : 'depense', 'category_id' => $catId,
@@ -70,9 +71,10 @@ if ($isWithdrawal) $title = 'Retrait du Bénéfice';
     <?= field_select('category_id', 'Catégorie', $catOptions, int_input('category_id')) ?>
     <?= field_input('new_category', 'Ou nouvelle catégorie', input('new_category'), 'text', ['placeholder' => 'Ex. : Pneus']) ?>
   </div>
-  <div id="beneficiary-field" <?= $envelope === 'remuneration' ? '' : 'hidden' ?>>
-    <?php $bo = ['' => 'Non précisé']; foreach ($bens as $b) $bo[$b['id']] = $b['name']; ?>
-    <?= field_select('beneficiary_id', 'Versé à', $bo, int_input('beneficiary_id')) ?>
+  <div id="beneficiary-field">
+    <?php $bo = ['' => 'Non précisé'];
+    foreach ($bens as $b) $bo[$b['id']] = ['label' => $b['name'] . ($b['share_mode'] !== 'aucune' ? ' (engagement)' : ''), 'data' => ['env' => $b['envelope'], 'account' => (string) $b['account_id']]]; ?>
+    <?= field_select('beneficiary_id', 'Pour qui / quel engagement ?', $bo, int_input('beneficiary_id')) ?>
   </div>
   <?php else: ?>
   <label class="field"><span>Raison du retrait (obligatoire)</span><textarea name="reason" required minlength="5" maxlength="500"><?= e(input('reason')) ?></textarea></label>
