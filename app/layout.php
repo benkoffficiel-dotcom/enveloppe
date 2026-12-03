@@ -40,15 +40,19 @@ function render_page(string $title, string $body, array $opts = []): void
     if ($n) echo '<span class="badge">' . $n . '</span>'; ?></a>
 </header>
 <?php endif; ?>
-<main class="<?= $user ? 'container' : 'auth' ?>">
+<main class="<?= $user ? 'container page-' . e($opts['page'] ?? '') : 'auth' ?>">
 <?php if ($flash): ?><div class="flash flash-<?= e($flash['type']) ?>"><?= icon($flash['type'] === 'ok' ? 'check' : 'alert') ?><span><?= e($flash['msg']) ?></span></div><?php endif; ?>
 <?= $body ?>
 </main>
 <?php if ($user): ?>
 <nav class="tabbar">
+  <span class="side-only side-brand"><span class="brand-dot"><?= icon('wallet') ?></span>Mes enveloppes</span>
   <a href="<?= e(url('accueil')) ?>" class="<?= $active === 'accueil' ? 'on' : '' ?>"><?= icon('home') ?><span>Accueil</span></a>
   <a href="<?= e(url('operations')) ?>" class="<?= $active === 'operations' ? 'on' : '' ?>"><?= icon('list') ?><span>Opérations</span></a>
-  <button type="button" class="fab" data-open="sheet-add" aria-label="Ajouter"><?= icon('plus') ?></button>
+  <button type="button" class="fab" data-open="sheet-add" aria-label="Ajouter"><?= icon('plus') ?><span class="side-only">Ajouter</span></button>
+  <a href="<?= e(url('engagements')) ?>" class="side-only"><?= icon('pie') ?><span>Budget</span></a>
+  <a href="<?= e(url('conseiller')) ?>" class="side-only"><?= icon('sparkle') ?><span>Conseiller</span></a>
+  <a href="<?= e(url('comptes')) ?>" class="side-only"><?= icon('bank') ?><span>Mes comptes</span></a>
   <a href="<?= e(url('rapports')) ?>" class="<?= $active === 'rapports' ? 'on' : '' ?>"><?= icon('chart') ?><span>Rapports</span></a>
   <a href="<?= e(url('plus')) ?>" class="<?= $active === 'plus' ? 'on' : '' ?>"><?= icon('menu') ?><span>Plus</span></a>
 </nav>

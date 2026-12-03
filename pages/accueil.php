@@ -36,6 +36,7 @@ $alerts = array_merge(computed_alerts($uid, $activityId), array_map(fn($a) => $a
 
 $qs = fn(array $p) => url('accueil', array_filter(['a' => $activityId, 'vue' => $view] + $p, fn($v) => $v !== null));
 ?>
+<div class="home-grid"><div class="home-main">
 <div class="filters">
   <a class="pill <?= !$activityId ? 'on' : '' ?>" href="<?= e($qs(['a' => null])) ?>">Toutes les activités</a>
   <?php foreach ($acts as $a): ?><a class="pill <?= $activityId == $a['id'] ? 'on' : '' ?>" href="<?= e($qs(['a' => $a['id']])) ?>"><?= e($a['name']) ?></a><?php endforeach; ?>
@@ -87,6 +88,7 @@ if ($eng): ?>
 </div>
 <?php endif; ?>
 
+</div><div class="home-side">
 <div class="sec-head"><h2>Bénéfice accumulé</h2><a href="<?= e(url('rapports')) ?>">Rapports</a></div>
 <div class="card chart"><?= line_chart(profit_curve($uid, $activityId, $view, $user), $vc) ?></div>
 
@@ -110,3 +112,4 @@ $un = unassigned_money($uid);
 <?php $ops = operations($uid, ['activity' => $activityId], 5); ?>
 <?php if ($ops): ?><div class="ops"><?php foreach ($ops as $op) echo op_row($op); ?></div>
 <?php else: echo empty_state('list', 'Aucune opération pour le moment.', url('entree'), 'Saisir une entrée'); endif; ?>
+</div></div>

@@ -47,4 +47,4 @@ $nav = '';
 $back = null;
 require $file;
 $body = (string) ob_get_clean();
-render_page($title, $body, ['nav' => $nav, 'back' => $back]);
+render_page($title, $body, ['nav' => $nav, 'back' => $back, 'page' => $page]);
