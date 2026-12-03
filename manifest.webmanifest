@@ -1,0 +1,21 @@
+{
+  "name": "Mes enveloppes",
+  "short_name": "Enveloppes",
+  "description": "Gérez l'argent de vos activités avec la méthode des 4 enveloppes.",
+  "lang": "fr",
+  "start_url": "./?p=accueil&source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#312e81",
+  "theme_color": "#3730a3",
+  "icons": [
+    {"src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "assets/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Entrée d'argent", "url": "./?p=entree", "icons": [{"src": "assets/icons/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Dépense", "url": "./?p=depense", "icons": [{"src": "assets/icons/icon-192.png", "sizes": "192x192"}]}
+  ]
+}
