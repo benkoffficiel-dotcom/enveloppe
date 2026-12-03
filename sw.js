@@ -1,5 +1,5 @@
 // Service worker : met en cache les fichiers statiques, pages toujours à jour depuis le réseau.
-const CACHE = 'enveloppes-v1';
+const CACHE = 'enveloppes-v2';
 const STATIC = ['assets/app.css', 'assets/app.js', 'assets/icons/icon-192.png', 'assets/icons/icon.svg', 'manifest.webmanifest', '?p=hors-ligne'];
 
 self.addEventListener('install', (e) => {
@@ -13,9 +13,11 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   const url = new URL(req.url);
   if (url.pathname.includes('/assets/')) {
-    e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {
-      const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); return res;
-    })));
+    // L'adresse contient ?v=<date du fichier> : une nouvelle version a une nouvelle adresse et vient du réseau.
+    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+      return res;
+    }).catch(() => caches.match(req, { ignoreSearch: true }))));
     return;
   }
   if (req.mode === 'navigate') {
