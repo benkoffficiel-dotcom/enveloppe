@@ -447,3 +447,46 @@ function envelope_pct_left(int $uid, string $env, string $cur, ?array $aids, arr
     foreach ($scope as $a) if (($used[$a] ?? 0.0) === $max) { $worst = $a; break; }
     return [max(0.0, 100 - $max), $worst ? ($acts[$worst]['name'] ?? null) : null];
 }
+
+/** Montant attendu dans une enveloppe sur un mois entier (une activité ou toutes) : projection du mois en cours, sinon le mois lui-même. */
+function envelope_month_expected(int $uid, string $env, string $cur, string $month, ?int $aid = null): float
+{
+    $from = $month . '-01';
+    $to = date('Y-m-t', strtotime($from));
+    $got = envelope_allocated($uid, $env, $aid, $cur, $from, $to);
+    if ($month !== date('Y-m')) return $got;
+    $days = (int) date('t', strtotime($from));
+    if ($got > 0) return $got / max(1, (int) date('j')) * $days;
+    $pm = date('Y-m', strtotime($from . ' -1 month'));
+    return envelope_allocated($uid, $env, $aid, $cur, $pm . '-01', date('Y-m-t', strtotime($pm . '-01')));
+}
+
+/**
+ * Parts du mois dans une enveloppe, pour le cercle. Pour une activité : une ligne en % compte pour son pourcentage,
+ * une ligne à montant fixe pour sa part du montant attendu dans cette activité. Pour toutes : en montant.
+ * Retourne [parts, montant attendu].
+ */
+function envelope_split(int $uid, string $env, string $cur, string $month, array $overview, ?int $aid = null): array
+{
+    $expected = envelope_month_expected($uid, $env, $cur, $month, $aid);
+    $parts = [];
+    foreach ($overview as $o) {
+        $b = $o['b'];
+        if ($b['envelope'] !== $env || ($o['s']['currency'] ?? 'FC') !== $cur || $b['share_mode'] === 'part_de') continue;
+        if ($aid && !line_covers($b, $aid)) continue;
+        $gross = $b['share_mode'] === 'ponctuel' ? (float) $o['s']['due'] : (float) share_gross_for_month($uid, $b, $month)['due'];
+        if ($aid && $b['share_mode'] === 'pourcentage') {
+            $pct = (float) $b['share_value'];
+            $amount = $expected * $pct / 100;
+        } else {
+            $n = count(line_activities($b) ?? []) ?: max(1, count(user_activities($uid)));
+            $amount = $aid ? $gross / $n : $gross;
+            if ($expected <= 0) continue;
+            $pct = $amount / $expected * 100;
+        }
+        if ($pct <= 0.004) continue;
+        $parts[] = ['label' => $b['name'], 'pct' => $pct, 'note' => money($amount, $cur) . ' ce mois' . (line_children($b) ? ' · subdivisé' : ''), 'href' => url('engagements', ['modifier' => $b['id']]) . '#form'];
+    }
+    usort($parts, fn($x, $y) => $y['pct'] <=> $x['pct']);
+    return [$parts, $expected];
+}

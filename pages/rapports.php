@@ -39,6 +39,13 @@ $benefitTotal = in_view(movements_by_envelope($uid, $activityId, null, $per['to'
   </div>
 </section>
 
+<?php $alloc = array_map(fn($bc) => max(0.0, in_view($bc, $view, $user)), $s['allocated']); $allocTot = array_sum($alloc); if ($allocTot > 0): ?>
+<div class="card">
+  <h3 style="margin-top:0">Répartition des entrées</h3>
+  <?= donut(array_map(fn($code) => ['label' => ENVELOPES[$code]['label'], 'pct' => ($alloc[$code] ?? 0) / $allocTot * 100, 'color' => ENVELOPES[$code]['color'], 'note' => money($alloc[$code] ?? 0, $vc)], array_keys(ENVELOPES)), money($allocTot, $vc), 'réparti', null) ?>
+</div>
+<?php endif; ?>
+
 <div class="actions" style="margin-bottom:6px">
   <a class="btn btn-primary" style="flex:1" href="<?= e(url('export', $params + ['format' => 'xlsx'])) ?>"><?= icon('download') ?>Excel</a>
   <a class="btn btn-primary" style="flex:1" href="<?= e(url('export', $params + ['format' => 'pdf'])) ?>"><?= icon('file') ?>PDF</a>

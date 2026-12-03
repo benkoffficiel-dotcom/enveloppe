@@ -71,6 +71,24 @@ foreach (summary_lines($s) as $label => $byCur) {
     $rows[] = $r;
 }
 $pdf->table($cols, $rows);
+// Cercle : répartition des entrées de la période dans les 4 enveloppes
+$alloc = array_map(fn($bc) => max(0.0, in_view($bc, $view, $user)), $s['allocated']);
+$allocTot = array_sum($alloc);
+if ($allocTot > 0) {
+    if ($pdf->y < 190) $pdf->addPage();
+    $pdf->text(40, $pdf->y, 'Répartition des entrées', 13, true);
+    $cy = $pdf->y - 75;
+    $rgb = fn(string $hex) => implode(' ', array_map(fn($i) => round(hexdec(substr($hex, $i, 2)) / 255, 3), [1, 3, 5]));
+    $pdf->donut(110, $cy, 60, array_map(fn($k) => [$alloc[$k] / $allocTot, $rgb(ENVELOPES[$k]['color'])], array_keys(ENVELOPES)));
+    $pdf->text(110, $cy - 4, money($allocTot, $vc), 9, true, '0 0 0', 'C');
+    $ly = $cy + 40;
+    foreach (ENVELOPES as $k => $env) {
+        $pdf->rect(200, $ly - 2, 10, 10, $rgb($env['color']));
+        $pdf->text(218, $ly, $env['label'] . ' : ' . pct_txt($alloc[$k] / $allocTot * 100) . ' · ' . money($alloc[$k], $vc), 10);
+        $ly -= 22;
+    }
+    $pdf->y = $cy - 85;
+}
 if ($s['beneficiaries']) {
     $pdf->text(40, $pdf->y, 'Rémunérations versées', 13, true);
     $pdf->y -= 20;

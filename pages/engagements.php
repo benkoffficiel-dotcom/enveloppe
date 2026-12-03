@@ -197,6 +197,49 @@ const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en
   <?php endforeach; endforeach; ?>
 </div>
 
+<?php if ($period === 'mois'): ?>
+<h2 id="cercles">Qui prend quoi dans chaque enveloppe</h2>
+<?php
+$cerActs = array_filter($acts, fn($a) => empty($a['archived']));
+$cer = isset($_GET['cer']) ? ((int) $_GET['cer'] ?: null) : null;
+if (!isset($_GET['cer']) && $cerActs) {   // par défaut : l'activité qui a le plus de lignes
+    $cnt = []; foreach ($overview as $o) foreach ($cerActs as $id => $_) if (line_covers($o['b'], (int) $id)) $cnt[$id] = ($cnt[$id] ?? 0) + 1;
+    arsort($cnt); $cer = $cnt ? (int) array_key_first($cnt) : (int) array_key_first($cerActs);
+}
+if ($cer && !isset($cerActs[$cer])) $cer = null;
+?>
+<?php if (count($cerActs) > 1): ?>
+<div class="filters">
+  <?php foreach ($cerActs as $id => $a): ?><a class="pill <?= $cer === (int) $id ? 'on' : '' ?>" href="<?= e(url('engagements', array_filter(['m' => $month, 'env' => $filter ?: null, 'cer' => $id]))) ?>#cercles"><?= e($a['name']) ?></a><?php endforeach; ?>
+  <a class="pill <?= $cer === null ? 'on' : '' ?>" href="<?= e(url('engagements', array_filter(['m' => $month, 'env' => $filter ?: null, 'cer' => '0']))) ?>#cercles">Toutes (en montant)</a>
+</div>
+<?php endif; ?>
+<div class="donut-cards">
+<?php foreach (ENVELOPES as $k => $env): if ($filter !== '' && $filter !== $k) continue;
+  foreach (array_keys(CURRENCIES) as $cc):
+    if ($k === 'benefice') {
+        $bb = []; foreach (envelope_balances($uid) as $aid => $byCur) if (isset($acts[$aid]) && (!$cer || $cer === (int) $aid) && ($byCur[$cc]['benefice'] ?? 0) > 0) $bb[$aid] = $byCur[$cc]['benefice'];
+        if (!$bb && $cc !== 'FC') continue;
+        $tot = array_sum($bb);
+        $parts = []; foreach ($bb as $aid => $v) $parts[] = ['label' => $acts[$aid]['name'], 'pct' => $v / $tot * 100, 'color' => $acts[$aid]['color'], 'note' => money($v, $cc)];
+        $html = $bb ? donut($parts, money($tot, $cc), 'épargné', null) : '<p class="muted" style="margin:0">Pas encore d\'épargne.</p>';
+        $hint = $cer ? 'Épargne de ' . $acts[$cer]['name'] . '. On n\'y dépense jamais.' : 'Ton épargne, par activité. On n\'y dépense jamais.';
+    } else {
+        [$parts, $exp] = envelope_split($uid, $k, $cc, $month, $overview, $cer);
+        if (!$parts && $cc !== 'FC') continue;
+        $used = array_sum(array_column($parts, 'pct'));
+        $html = donut($parts, pct_txt(min(999, $used)), 'prévu', 'Libre');
+        $hint = ($exp > 0 ? 'Sur environ ' . money($exp, $cc) . ' attendus ce mois' : 'Pas encore d\'entrées ce mois') . ($cer ? ' dans ' . $acts[$cer]['name'] : ', toutes activités') . '.';
+    } ?>
+  <div class="card" style="--c:<?= $env['color'] ?>">
+    <h3><span class="tile" style="background:<?= $env['color'] ?>"><?= icon($env['icon']) ?></span><?= e($env['label']) ?><?= $cc === 'USD' ? ' ($)' : '' ?></h3>
+    <?= $html ?>
+    <p class="muted" style="font-size:12px;margin:8px 0 0"><?= e($hint) ?></p>
+  </div>
+<?php endforeach; endforeach; ?>
+</div>
+<?php endif; ?>
+
 <div class="filters">
   <a class="pill <?= $filter === '' ? 'on' : '' ?>" href="<?= e(url('engagements', ['m' => $month])) ?>">Tout</a>
   <?php foreach ($spendable as $k => $env): ?><a class="pill <?= $filter === $k ? 'on' : '' ?>" href="<?= e(url('engagements', ['m' => $month, 'env' => $k])) ?>"><?= e($env['label']) ?></a><?php endforeach; ?>

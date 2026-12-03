@@ -92,6 +92,12 @@ if ($edit || $isNew):
       <button class="btn btn-primary btn-block"><?= icon('check') ?>Enregistrer</button>
     </form>
     <?php if ($edit): ?>
+      <?php foreach ((envelope_balances($uid)[$edit['id']] ?? []) as $cc => $envs): $pos = array_map(fn($v) => max(0.0, $v), $envs); $tot = array_sum($pos); if ($tot <= 0) continue; ?>
+      <div class="card">
+        <h3 style="margin-top:0">Ses 4 enveloppes<?= $cc === 'USD' ? ' ($)' : '' ?></h3>
+        <?= donut(array_map(fn($code) => ['label' => ENVELOPES[$code]['label'], 'pct' => ($pos[$code] ?? 0) / $tot * 100, 'color' => ENVELOPES[$code]['color'], 'note' => money($envs[$code] ?? 0, $cc)], array_keys(ENVELOPES)), money(array_sum($envs), $cc), 'en caisse', null) ?>
+      </div>
+      <?php endforeach; ?>
       <?php if ($edit['connector_url']): ?>
       <div class="card">
         <h3 style="margin-top:0">État du connecteur</h3>
