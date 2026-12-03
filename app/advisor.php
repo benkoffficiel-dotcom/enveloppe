@@ -95,7 +95,7 @@ function advisor_subject(int $uid, string $n, array $acts): array
         }
     }
     foreach (all('SELECT * FROM beneficiaries WHERE user_id = ? AND archived = 0', [$uid]) as $b) {
-        if (advisor_word($n, $b['name'])) {
+        if (advisor_word($n, $b['name']) || ($b['first_name'] && advisor_word($n, $b['first_name'])) || ($b['last_name'] && advisor_word($n, $b['last_name']))) {
             $r['ben'] = $b;
             if (!$r['explicit']) {
                 $r['env'] = $b['envelope'];
