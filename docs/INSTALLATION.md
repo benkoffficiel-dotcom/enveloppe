@@ -21,7 +21,11 @@ Elle sert à envoyer les codes de connexion et le rapport hebdomadaire.
 
 ## 4. Le fichier de configuration (secret, hors GitHub)
 
-hPanel > **Gestionnaire de fichiers** : dans le dossier **parent** du site (par exemple `public_html`, juste au-dessus de `enveloppes`),
+**Le plus simple** : une fois le code déployé (étape 5), ouvrez `https://enveloppes.mumbongo.com`.
+Tant qu'aucune configuration n'existe, une **installation guidée** s'affiche : saisissez le mot de passe de la base,
+elle vérifie la connexion et écrit le fichier `enveloppes-config.php` au-dessus de `public_html` (hors d'atteinte du web).
+
+**À la main** : hPanel > **Gestionnaire de fichiers** : dans le dossier **parent** du site (par exemple `public_html`, juste au-dessus de `enveloppes`),
 créez le fichier `enveloppes-config.php` en copiant le contenu de `config.example.php`, puis remplacez :
 
 - `db.name`, `db.user`, `db.pass` par les informations de l'étape 2 (laissez `host` à `localhost`) ;
