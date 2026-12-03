@@ -94,6 +94,20 @@
     pctForm.addEventListener('input', upd); upd();
   }
 
+  // « Nouvel endroit » : affiche le champ pour écrire le nom
+  document.querySelectorAll('.account-field').forEach(function (box) {
+    var sel = box.querySelector('select');
+    var extra = box.querySelector('.new-account');
+    var inp = extra && extra.querySelector('input');
+    var sync = function () {
+      var isNew = sel.value === '__new';
+      extra.hidden = !isNew;
+      if (inp) inp.required = isNew;
+      if (isNew && inp && document.activeElement === sel) inp.focus();
+    };
+    sel.addEventListener('change', sync); sync();
+  });
+
   // Confirmation
   document.querySelectorAll('form[data-confirm]').forEach(function (f) {
     f.addEventListener('submit', function (e) { if (!window.confirm(f.dataset.confirm)) e.preventDefault(); });

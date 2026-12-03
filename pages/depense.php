@@ -77,10 +77,8 @@ if ($isWithdrawal) $title = 'Retrait du Bénéfice';
   <?php else: ?>
   <label class="field"><span>Raison du retrait (obligatoire)</span><textarea name="reason" required minlength="5" maxlength="500"><?= e(input('reason')) ?></textarea></label>
   <?php endif; ?>
-  <div class="row2">
-    <?= field_input('op_date', 'Date', input('op_date', today()), 'date', ['required' => true, 'max' => today()]) ?>
-    <?= field_select('account_id', "Payé depuis", account_options($accounts), int_input('account_id') ?? ($selAct ? $acts[$selAct]['default_account_id'] : null)) ?>
-  </div>
+  <?= field_input('op_date', 'Date', input('op_date', today()), 'date', ['required' => true, 'max' => today()]) ?>
+  <?= account_field("Payé depuis", $accounts, int_input('account_id') ?? ($selAct ? $acts[$selAct]['default_account_id'] : null)) ?>
   <?= field_input('note', 'Note (facultatif)', input('note'), 'text', ['maxlength' => 500]) ?>
   <label class="field"><span><?= icon('camera') ?> Photo du reçu (facultatif)</span><input type="file" name="receipt" accept="image/*,application/pdf" capture="environment"></label>
   <button class="btn <?= $isWithdrawal ? 'btn-danger' : 'btn-primary' ?> btn-block"><?= icon('check') ?>Enregistrer</button>

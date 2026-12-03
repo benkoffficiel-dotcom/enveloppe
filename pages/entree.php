@@ -27,10 +27,8 @@ $rates = []; foreach (ENVELOPES as $k => $_) $rates[$k] = (float) $rate['pct_' .
     <?php foreach (ENVELOPES as $k => $env): ?><div><span style="color:<?= $env['color'] ?>"><?= e($env['label']) ?> <?= $rates[$k] + 0 ?> %</span><b data-split="<?= $k ?>">0</b></div><?php endforeach; ?>
   </div>
   <?= field_select('activity_id', 'Activité', activity_options($acts), $selAct, ['required' => true, 'data-activity' => true]) ?>
-  <div class="row2">
-    <?= field_input('op_date', 'Date', input('op_date', today()), 'date', ['required' => true, 'max' => today()]) ?>
-    <?= field_select('account_id', "Où est l'argent ?", account_options($accounts), int_input('account_id') ?? ($selAct ? $acts[$selAct]['default_account_id'] : null)) ?>
-  </div>
+  <?= field_input('op_date', 'Date', input('op_date', today()), 'date', ['required' => true, 'max' => today()]) ?>
+  <?= account_field("Où est l'argent ?", $accounts, int_input('account_id') ?? ($selAct ? $acts[$selAct]['default_account_id'] : null)) ?>
   <?= field_input('note', 'Note (facultatif)', input('note'), 'text', ['placeholder' => 'Ex. : paiement marché, coopérative…', 'maxlength' => 500]) ?>
   <button class="btn btn-primary btn-block"><?= icon('check') ?>Enregistrer et répartir</button>
 </form>
