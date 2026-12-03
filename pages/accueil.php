@@ -71,6 +71,15 @@ $qs = fn(array $p) => url('accueil', array_filter(['a' => $activityId, 'vue' => 
 <?php endforeach; ?>
 </div>
 
+<?php $pos = array_map(fn($v) => max(0.0, $v), $envBal); $posTot = array_sum($pos); if ($posTot > 0): ?>
+<div class="card home-donut">
+  <?= donut(array_map(fn($code) => ['label' => ENVELOPES[$code]['label'], 'pct' => $pos[$code] / $posTot * 100, 'color' => ENVELOPES[$code]['color'],
+      'note' => money($envBal[$code], $vc) . ' · prévu ' . pct_txt((float) $rate['pct_' . $code]), 'href' => url('engagements', array_filter(['env' => $code === 'benefice' ? null : $code])) . '#cercles'], array_keys(ENVELOPES)),
+      money($totalBal, $vc), 'en tout', null) ?>
+  <p class="muted" style="font-size:12px;margin:8px 0 0">Touchez une enveloppe pour voir qui prend quoi.</p>
+</div>
+<?php endif; ?>
+
 <?php if ($alerts): $al = $alerts[0]; ?>
 <a class="notice notice-<?= e($al['level']) ?>" href="<?= e(url('alertes')) ?>"><?= icon('alert') ?>
   <span class="grow"><strong><?= count($alerts) ?> point<?= count($alerts) > 1 ? 's' : '' ?> à surveiller</strong><br><small><?= e(mb_strimwidth($al['message'], 0, 90, '…')) ?></small></span><span class="chev"><?= icon('chevron') ?></span></a>

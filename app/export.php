@@ -121,7 +121,9 @@ final class SimplePdf
                 if (mb_strlen($s) < 3) break;
             }
         }
-        if ($align === 'R') {
+        if ($align === 'C') {
+            $x -= $this->width($s, $size, $bold) / 2;
+        } elseif ($align === 'R') {
             $x -= $this->width($s, $size, $bold);
         }
         $this->cur .= sprintf("BT %s rg /%s %.1F Tf %.2F %.2F Td (%s) Tj ET\n", $color, $bold ? 'F2' : 'F1', $size, $x, $y, self::enc($s));
@@ -130,6 +132,30 @@ final class SimplePdf
     public function rect(float $x, float $y, float $w, float $h, string $color): void
     {
         $this->cur .= sprintf("%s rg %.2F %.2F %.2F %.2F re f\n", $color, $x, $y, $w, $h);
+    }
+
+    /** Cercle de répartition : $slices = [[fraction 0-1, couleur « r g b »], …], creusé au centre. */
+    public function donut(float $cx, float $cy, float $r, array $slices, float $hole = 0.6): void
+    {
+        $start = 90.0;   // départ en haut, sens des aiguilles d'une montre
+        foreach ($slices as [$frac, $color]) {
+            $sweep = max(0.0, min(1.0, $frac)) * 360;
+            if ($sweep <= 0) continue;
+            $path = sprintf('%.2F %.2F m ', $cx, $cy);
+            $n = max(2, (int) ceil($sweep / 3));
+            for ($i = 0; $i <= $n; $i++) {
+                $t = deg2rad($start - $sweep * $i / $n);
+                $path .= sprintf('%.2F %.2F l ', $cx + $r * cos($t), $cy + $r * sin($t));
+            }
+            $this->cur .= $color . ' rg ' . $path . "h f\n";
+            $start -= $sweep;
+        }
+        $path = '';
+        for ($a = 0; $a <= 360; $a += 6) {
+            $t = deg2rad($a);
+            $path .= sprintf('%.2F %.2F %s ', $cx + $r * $hole * cos($t), $cy + $r * $hole * sin($t), $a ? 'l' : 'm');
+        }
+        $this->cur .= '1 1 1 rg ' . $path . "h f\n";
     }
 
     public function line(float $x1, float $y1, float $x2, float $y2, string $color = '0.85 0.87 0.9'): void

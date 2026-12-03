@@ -171,3 +171,40 @@ function op_row(array $op): string
         . '<span class="op-main"><strong>' . e($op['label']) . '</strong><small>' . e(date_fr($op['date']) . ' · ' . $op['activity'] . ($op['type'] !== 'entree' ? ' · ' . $op['envelope'] : '')) . '</small></span>'
         . '<span class="op-amt ' . $amountCls . '">' . money($op['amount'], $op['currency'], $op['type'] === 'entree') . ($op['cancelled'] ? '<small>annulée</small>' : '') . '</span></a>';
 }
+
+const DONUT_COLORS = ['#6366f1', '#f59e0b', '#10b981', '#ec4899', '#0ea5e9', '#8b5cf6', '#ef4444', '#14b8a6', '#84cc16', '#f97316'];
+
+/**
+ * Cercle de répartition et sa légende.
+ * $parts : [['label' => …, 'pct' => %, 'color' => ?, 'note' => ?, 'href' => ?], …] ; ce qui manque pour 100 % est « $free » en gris.
+ */
+function donut(array $parts, string $center, string $sub = '', ?string $free = 'Libre', string $class = ''): string
+{
+    $segs = [];
+    $at = 0.0;
+    $legend = '';
+    foreach (array_values($parts) as $i => $p) {
+        $pct = max(0.0, (float) $p['pct']);
+        $color = $p['color'] ?? DONUT_COLORS[$i % count(DONUT_COLORS)];
+        $end = min(100.0, $at + $pct);
+        if ($end > $at) $segs[] = $color . ' ' . round($at, 2) . '% ' . round($end, 2) . '%';
+        $at += $pct;
+        $inner = '<i style="background:' . e($color) . '"></i><span class="grow">' . e($p['label']) . (isset($p['note']) ? '<br><small class="muted">' . $p['note'] . '</small>' : '') . '</span><b>' . pct_txt($pct) . '</b>';
+        $legend .= '<li>' . (isset($p['href']) ? '<a href="' . e($p['href']) . '">' . $inner . '</a>' : $inner) . '</li>';
+    }
+    if ($at < 99.995) {
+        $segs[] = 'var(--line) ' . round($at, 2) . '% 100%';
+        if ($free !== null) $legend .= '<li><i style="background:var(--line)"></i><span class="grow">' . e($free) . '</span><b>' . pct_txt(100 - $at) . '</b></li>';
+    }
+    if (!$segs) $segs[] = 'var(--line) 0% 100%';
+    // « 475 000 FC » : le chiffre sur une ligne, la devise avec la légende dessous.
+    if (preg_match('/^(.*\d)\x{00A0}(FC|\$)$/u', $center, $m)) {
+        $center = $m[1];
+        $sub = $m[2] . ($sub !== '' ? ' ' . $sub : '');
+    }
+    $len = mb_strlen($center);
+    $class .= $len > 9 ? ' c-xs' : ($len > 6 ? ' c-sm' : '');
+    $over = $at > 100.004 ? '<p class="neg" style="font-size:13px;margin:6px 0 0">Plus de 100 % prévu : à corriger.</p>' : '';
+    return '<div class="donut-box ' . e($class) . '"><div class="rep-donut" style="background:conic-gradient(' . implode(',', $segs) . ')"><span><b>' . $center . '</b>'
+        . ($sub !== '' ? '<small>' . e($sub) . '</small>' : '') . '</span></div><ul class="donut-legend">' . $legend . '</ul></div>' . $over;
+}
