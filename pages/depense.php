@@ -73,8 +73,8 @@ if ($isWithdrawal) $title = 'Retrait du Bénéfice';
   </div>
   <div id="beneficiary-field">
     <?php $bo = ['' => 'Non précisé'];
-    foreach ($bens as $b) $bo[$b['id']] = ['label' => $b['name'] . ($b['share_mode'] !== 'aucune' ? ' (engagement)' : ''), 'data' => ['env' => $b['envelope'], 'account' => (string) $b['account_id']]]; ?>
-    <?= field_select('beneficiary_id', 'Pour qui / quel engagement ?', $bo, int_input('beneficiary_id')) ?>
+    foreach ($bens as $b) $bo[$b['id']] = ['label' => $b['name'] . ($b['share_mode'] !== 'aucune' ? ' (budget)' : ''), 'data' => ['env' => $b['envelope'], 'account' => (string) $b['account_id']]]; ?>
+    <?= field_select('beneficiary_id', 'Ligne du budget ou personne (facultatif)', $bo, int_input('beneficiary_id')) ?>
   </div>
   <?php else: ?>
   <label class="field"><span>Raison du retrait (obligatoire)</span><textarea name="reason" required minlength="5" maxlength="500"><?= e(input('reason')) ?></textarea></label>

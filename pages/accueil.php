@@ -74,13 +74,13 @@ $qs = fn(array $p) => url('accueil', array_filter(['a' => $activityId, 'vue' => 
 <?php if (count($alerts) > 6): ?><a href="<?= e(url('alertes')) ?>">Voir toutes les alertes</a><?php endif; ?>
 <?php endif; ?>
 
-<?php $eng = array_filter(shares_overview($uid, $month), fn($o) => (!$activityId || !$o['b']['activity_id'] || $o['b']['activity_id'] == $activityId) && $o['s']['remaining'] > 0.004);
+<?php $eng = array_filter(shares_overview($uid, $month), fn($o) => line_covers($o['b'], $activityId) && $o['s']['remaining'] > 0.004);
 if ($eng): ?>
-<h2>À payer ce mois</h2>
+<h2>Budget : reste à payer ce mois</h2>
 <div class="list">
 <?php foreach (array_slice($eng, 0, 5) as $o): $env = ENVELOPES[$o['b']['envelope']]; ?>
   <a href="<?= e(url('engagements')) ?>"><span class="tile" style="background:<?= $env['color'] ?>"><?= icon($env['icon']) ?></span>
-    <span class="grow"><strong><?= e($o['b']['name']) ?></strong><br><small><?= e($env['label']) ?> · <?= money($o['s']['per_day'], $o['s']['currency']) ?> par jour</small></span>
+    <span class="grow"><strong><?= e($o['b']['name']) ?></strong><br><small><?= e($env['label']) ?> · <?= $o['b']['share_mode'] === 'ponctuel' ? 'prévu le ' . e(date_fr($o['s']['due_date'])) : money($o['s']['per_day'], $o['s']['currency']) . ' par jour' ?></small></span>
     <b><?= money($o['s']['remaining'], $o['s']['currency']) ?></b></a>
 <?php endforeach; ?>
 </div>

@@ -193,3 +193,21 @@ body.guest{background:linear-gradient(160deg,#312e81,#4338ca 45%,#0ea5e9)}
 .chat-input{display:flex;gap:8px}
 .chat-input input{flex:1;min-width:0;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:16px}
 .chat-input .btn{padding:0 16px}
+
+/* Budget du mois */
+.budget{display:flex;flex-direction:column;gap:16px}
+.budget-row .top{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-bottom:6px}
+.budget-row .top span{color:var(--muted);font-size:13px;white-space:nowrap}
+.budget-row .bar{display:flex;height:10px;border-radius:999px;background:color-mix(in srgb,var(--c) 14%,transparent);overflow:hidden}
+.budget-row .bar i{display:block;height:100%}
+.budget-row .paid{background:var(--c)}
+.budget-row .left{background:color-mix(in srgb,var(--c) 45%,transparent)}
+.budget-row .legend{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;margin-top:7px;font-size:12.5px;color:var(--muted)}
+.budget-row .legend b{color:var(--ink);font-weight:650}
+.budget-row .legend b.neg{color:#dc2626}
+.budget-row .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.budget-row .dot.paid,.budget-row .dot.left{background:var(--c)}
+.budget-row .dot.left{opacity:.45}
+.checks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.checks .check{margin:0;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:14px}
+.checks .check:has(input:checked){border-color:var(--primary);background:color-mix(in srgb,var(--primary) 8%,var(--card))}

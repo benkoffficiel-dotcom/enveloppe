@@ -5,7 +5,7 @@ $items = [
     ['activites', 'briefcase', 'Activités', 'Sources de revenus et connecteurs'],
     ['comptes', 'bank', 'Où est mon argent', 'Caisse, banque, Mobile Money'],
     ['conseiller', 'sparkle', 'Conseiller', 'Où prendre l\'argent ? Est-ce raisonnable ?'],
-    ['engagements', 'users', 'Engagements à payer', 'Parts, salaires, loyers : par jour, par mois, reste à payer'],
+    ['engagements', 'users', 'Budget du mois', 'Prévu, payé, reste à payer : salaires, loyers, réparations…'],
     ['operations', 'swap', 'Transferts', 'Entre enveloppes, avec raison', ['t' => 'transfert']],
     ['journal', 'history', 'Journal des corrections', 'Toutes les modifications et annulations'],
     ['alertes', 'alert', 'Alertes', 'Retraits, dépassements, imports'],
