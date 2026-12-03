@@ -211,7 +211,7 @@ function line_label(array $b): string
 {
     $c = $b['share_currency'] ?: 'FC';
     $kids = line_children($b);
-    $minus = $kids ? ', moins ' . implode(' et ', array_map(fn($k) => ((float) $k['share_value'] + 0) . ' % ' . $k['name'], $kids)) : '';
+    $minus = $kids ? ', dont ' . (children_pct($b) + 0) . ' % subdivisé' : '';
     if ($b['share_mode'] === 'part_de') {
         $p = line_parent($b);
         return ((float) $b['share_value'] + 0) . ' % de la part de « ' . ($p['name'] ?? '?') . ' »' . $minus;
@@ -415,4 +415,35 @@ function lines_in_tree_order(int $uid): array
     };
     foreach ($roots as $r) $walk($r, 0);
     return $out;
+}
+
+/**
+ * Pourcentages déjà prévus dans une enveloppe, activité par activité (lignes « % de l'enveloppe »), sans la ligne $exceptId.
+ * Retourne [id activité => % pris] ; la clé 0 vaut pour une ligne sans activité précise (toutes).
+ */
+function envelope_pct_used(int $uid, string $env, string $cur, array $acts, int $exceptId = 0): array
+{
+    $lines = all("SELECT * FROM beneficiaries WHERE user_id = ? AND archived = 0 AND share_mode = 'pourcentage' AND envelope = ? AND share_currency = ? AND id <> ?",
+        [$uid, $env, $cur, $exceptId]);
+    $used = [0 => 0.0];
+    foreach ($acts as $id => $_) $used[(int) $id] = 0.0;
+    foreach ($lines as $l) {
+        foreach ($used as $a => $_) {
+            if ($a === 0 ? true : line_covers($l, $a)) $used[$a] += (float) $l['share_value'];
+        }
+    }
+    // Une ligne « toutes les activités » doit tenir dans chaque activité : la clé 0 prend le maximum.
+    $used[0] = max($used);
+    return $used;
+}
+
+/** Pourcentage encore libre pour une ligne sur ces activités (null = toutes) : [libre, nom de l'activité la plus chargée]. */
+function envelope_pct_left(int $uid, string $env, string $cur, ?array $aids, array $acts, int $exceptId = 0): array
+{
+    $used = envelope_pct_used($uid, $env, $cur, $acts, $exceptId);
+    $scope = $aids ?: [0];
+    $worst = 0;
+    $max = max(array_map(fn($a) => $used[$a] ?? 0.0, $scope));
+    foreach ($scope as $a) if (($used[$a] ?? 0.0) === $max) { $worst = $a; break; }
+    return [max(0.0, 100 - $max), $worst ? ($acts[$worst]['name'] ?? null) : null];
 }
