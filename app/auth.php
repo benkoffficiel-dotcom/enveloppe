@@ -151,6 +151,52 @@ function reset_user_space(int $uid, string $name): void
     unset($_SESSION['vue']);
 }
 
+/**
+ * Recommence une seule activité : efface ses entrées, dépenses et transferts (avec le grand livre et le journal),
+ * ses imports et les lignes de budget qui ne concernent qu'elle ; remet le connecteur à zéro pour réimporter.
+ * Avec $deleteActivity, l'activité elle-même est supprimée. Les autres activités ne sont pas touchées.
+ */
+function reset_activity(int $uid, int $aid, bool $deleteActivity): void
+{
+    $receipts = [];
+    tx(function () use ($uid, $aid, $deleteActivity, &$receipts) {
+        $refs = [
+            'entree' => array_column(all('SELECT id FROM entries WHERE user_id = ? AND activity_id = ?', [$uid, $aid]), 'id'),
+            'depense' => array_column(all('SELECT id FROM expenses WHERE user_id = ? AND activity_id = ?', [$uid, $aid]), 'id'),
+            'transfert' => array_column(all('SELECT id FROM transfers WHERE user_id = ? AND (from_activity_id = ? OR to_activity_id = ?)', [$uid, $aid, $aid]), 'id'),
+        ];
+        $receipts = array_column(all('SELECT receipt_path FROM expenses WHERE user_id = ? AND activity_id = ? AND receipt_path IS NOT NULL', [$uid, $aid]), 'receipt_path');
+        foreach ($refs as $type => $ids) {
+            if (!$ids) continue;
+            $in = implode(',', array_map('intval', $ids));
+            q("DELETE FROM movements WHERE user_id = ? AND ref_type = ? AND ref_id IN ($in)", [$uid, $type]);
+            q("DELETE FROM corrections WHERE user_id = ? AND ref_type = ? AND ref_id IN ($in)", [$uid, $type]);
+            $table = ['entree' => 'entries', 'depense' => 'expenses', 'transfert' => 'transfers'][$type];
+            q("DELETE FROM $table WHERE user_id = ? AND id IN ($in)", [$uid]);
+        }
+        q('DELETE FROM import_runs WHERE activity_id = ?', [$aid]);
+        foreach (all('SELECT * FROM beneficiaries WHERE user_id = ?', [$uid]) as $b) {
+            $ids = line_activities($b);
+            if (!$ids || !in_array($aid, $ids, true)) continue;
+            $rest = array_values(array_diff($ids, [$aid]));
+            if (!$rest) {
+                q('UPDATE expenses SET beneficiary_id = NULL WHERE beneficiary_id = ?', [$b['id']]);
+                q('DELETE FROM beneficiaries WHERE id = ?', [$b['id']]);
+            } else {
+                update('beneficiaries', ['activity_ids' => implode(',', $rest), 'activity_id' => count($rest) === 1 ? $rest[0] : null], (int) $b['id']);
+            }
+        }
+        if ($deleteActivity) {
+            q('DELETE FROM activities WHERE id = ? AND user_id = ?', [$aid, $uid]);
+        } else {
+            q('UPDATE activities SET connector_last_run = NULL, connector_last_ok = NULL, connector_last_status = NULL WHERE id = ? AND user_id = ?', [$aid, $uid]);
+        }
+    });
+    foreach ($receipts as $r) {
+        @unlink(STORAGE . '/receipts/' . basename(dirname($r)) . '/' . basename($r));
+    }
+}
+
 /** Crée l'espace d'un nouvel utilisateur : pourcentages, catégories, compte caisse, bénéficiaire « Moi ». */
 function setup_new_space(int $uid, string $name): void
 {
