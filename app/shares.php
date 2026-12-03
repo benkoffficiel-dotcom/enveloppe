@@ -17,7 +17,9 @@ const SHARE_MODES = ['jour' => 'Montant par jour', 'semaine' => 'Montant par sem
 const BENEFICIARY_ROLES = ['Propriétaire', 'Associé', 'Manager', 'Gestionnaire', 'Chauffeur', "Apporteur d'affaires", 'Conseiller', 'Employé', 'Bailleur', 'Fournisseur'];
 const FIXED_MODES = ['jour' => 'par jour', 'semaine' => 'par semaine', 'mensuel' => 'par mois', 'annuel' => 'par an'];
 /** Lignes dans lesquelles on peut prendre une sous-part (une part qui revient régulièrement). */
-const PARENT_MODES = ['pourcentage', 'jour', 'semaine', 'mensuel', 'annuel'];
+const PARENT_MODES = ['pourcentage', 'jour', 'semaine', 'mensuel', 'annuel', 'part_de'];
+/** Niveaux de sous-parts au plus (ex. part du propriétaire > Œuvre sociale > Famille). */
+const MAX_SUB_LEVELS = 3;
 const BUDGET_PERIODS = ['jour' => "Aujourd'hui", 'semaine' => 'Cette semaine', 'mois' => 'Mois', 'annee' => 'Année'];
 
 /** Montant par jour d'une ligne à montant fixe, à une date donnée. */
@@ -82,11 +84,9 @@ function budget_period(int $uid, string $from, string $to): array
         $f = max($from, $since);
         if ($b['share_mode'] === 'ponctuel') {
             $due = ($since >= $from && $since <= $to) ? line_value($b) : 0.0;
-        } elseif ($b['share_mode'] === 'part_de') {
-            $p = line_parent($b);
-            $due = $p ? line_gross_due($uid, $p, $from, $to) * line_value($b) / 100 : 0.0;
         } else {
-            $due = line_gross_due($uid, $b, $from, $to) * (1 - children_pct($b) / 100);
+            $chain = line_root($b);
+            $due = $chain ? line_gross_due($uid, $chain[0], $from, $to) * $chain[1] * (1 - children_pct($b) / 100) : 0.0;
         }
         $paid = beneficiary_paid($uid, (int) $b['id'], $c, $from, $to);
         $out[$b['envelope']][$c]['engaged'] += $due;
@@ -126,6 +126,29 @@ function line_parent(array $b): ?array
     return $cache[$pid];
 }
 
+/**
+ * Ligne de départ d'une sous-part (part en % ou montant régulier) et coefficient cumulé :
+ * Famille = 40 % de Œuvre sociale = 5 % de la part du propriétaire → [propriétaire, 0,02]. Null si la chaîne est rompue.
+ */
+function line_root(array $b): ?array
+{
+    $k = 1.0;
+    for ($i = 0; $b['share_mode'] === 'part_de'; $i++) {
+        if ($i > MAX_SUB_LEVELS + 1) return null;   // garde-fou contre une boucle
+        $k *= (float) $b['share_value'] / 100;
+        $b = line_parent($b);
+        if (!$b) return null;
+    }
+    return [$b, $k];
+}
+
+/** Nombre de lignes au-dessus d'une ligne (0 pour une part de départ). */
+function line_depth(array $b): int
+{
+    for ($d = 0; $d <= MAX_SUB_LEVELS + 1 && ($b = line_parent($b)); $d++);
+    return $d;
+}
+
 /** Sous-parts actives prises dans une ligne : [lignes]. */
 function line_children(array $b): array
 {
@@ -139,10 +162,33 @@ function children_pct(array $b): float
     return min(100.0, array_sum(array_map(fn($k) => (float) $k['share_value'], line_children($b))));
 }
 
+/**
+ * Copie une ligne et toutes ses sous-parts, par exemple la part du propriétaire et sa dîme vers une autre activité.
+ * Retourne l'id de la copie.
+ */
+function copy_line(int $uid, array $b, ?int $parentId, ?array $activityIds): int
+{
+    $data = $b;
+    unset($data['id']);
+    $data['parent_id'] = $parentId;
+    if ($activityIds !== null) {
+        $data['activity_ids'] = $activityIds ? implode(',', $activityIds) : null;
+        $data['activity_id'] = count($activityIds) === 1 ? $activityIds[0] : null;
+    }
+    $newId = insert('beneficiaries', $data);
+    foreach (all("SELECT * FROM beneficiaries WHERE parent_id = ? AND user_id = ? AND share_mode = 'part_de'", [$b['id'], $uid]) as $kid) {
+        copy_line($uid, $kid, $newId, null);
+    }
+    return $newId;
+}
+
 /** Activités d'une ligne de budget (null = toutes). */
 function line_activities(array $b): ?array
 {
-    if ($p = line_parent($b)) return line_activities($p);
+    if (($b['share_mode'] ?? '') === 'part_de') {
+        $chain = line_root($b);
+        return $chain ? line_activities($chain[0]) : null;
+    }
     $ids = array_values(array_filter(array_map('intval', explode(',', (string) ($b['activity_ids'] ?? $b['activity_id'] ?? '')))));
     return $ids ?: null;
 }
@@ -164,12 +210,12 @@ function is_person_line(array $b): bool
 function line_label(array $b): string
 {
     $c = $b['share_currency'] ?: 'FC';
-    if ($b['share_mode'] === 'part_de') {
-        $p = line_parent($b);
-        return ((float) $b['share_value'] + 0) . ' % de la part de « ' . ($p['name'] ?? '?') . ' »';
-    }
     $kids = line_children($b);
     $minus = $kids ? ', moins ' . implode(' et ', array_map(fn($k) => ((float) $k['share_value'] + 0) . ' % ' . $k['name'], $kids)) : '';
+    if ($b['share_mode'] === 'part_de') {
+        $p = line_parent($b);
+        return ((float) $b['share_value'] + 0) . ' % de la part de « ' . ($p['name'] ?? '?') . ' »' . $minus;
+    }
     if ($b['share_mode'] === 'pourcentage') return ((float) $b['share_value'] + 0) . ' % de « ' . env_label($b['envelope']) . ' »' . $minus;
     $txt = money($b['share_value'], $c);
     if (!empty($b['per_activity']) && count(line_activities($b) ?? []) > 1) $txt .= ' par activité (total ' . money(line_value($b), $c) . ')';
@@ -222,15 +268,12 @@ function beneficiary_paid(int $uid, int $benId, string $currency, string $from, 
  */
 function share_for_month(int $uid, array $b, string $month): array
 {
+    $chain = line_root($b);
+    $r = share_gross_for_month($uid, $chain ? $chain[0] : ['share_mode' => 'aucune'] + $b, $month);
+    $k = ($chain ? $chain[1] : 0.0) * (1 - children_pct($b) / 100);
     if ($b['share_mode'] === 'part_de') {
-        $p = line_parent($b);
-        $r = $p ? share_gross_for_month($uid, $p, $month) : share_gross_for_month($uid, ['share_mode' => 'aucune'] + $b, $month);
-        $k = $p ? (float) $b['share_value'] / 100 : 0.0;
         $since = $b['share_since'] ?: null;
-        $r['active'] = $r['active'] && $p && (!$since || $since <= date('Y-m-t', strtotime($month . '-01')));
-    } else {
-        $r = share_gross_for_month($uid, $b, $month);
-        $k = 1 - children_pct($b) / 100;
+        $r['active'] = $r['active'] && $chain && (!$since || $since <= date('Y-m-t', strtotime($month . '-01')));
     }
     if ($k !== 1.0) {
         foreach (['due', 'earned', 'per_day'] as $f) $r[$f] *= $k;
@@ -328,9 +371,7 @@ function share_arrears(int $uid, array $b, string $beforeMonth): float
 function shares_overview(int $uid, string $month): array
 {
     $out = [];
-    foreach (all("SELECT b.* FROM beneficiaries b LEFT JOIN beneficiaries p ON p.id = b.parent_id AND b.share_mode = 'part_de'
-        WHERE b.user_id = ? AND b.archived = 0 AND b.share_mode <> 'aucune'
-        ORDER BY FIELD(b.envelope, 'remuneration', 'impots', 'fonctionnement'), COALESCE(p.name, b.name), p.id IS NOT NULL, b.name", [$uid]) as $b) {
+    foreach (lines_in_tree_order($uid) as $b) {
         if ($b['share_mode'] === 'ponctuel') {
             $s = one_off_for_month($uid, $b, $month);
             if (!$s) continue;
@@ -340,7 +381,38 @@ function shares_overview(int $uid, string $month): array
             $s['remaining'] = $s['due'] + $s['arrears'] - $s['paid'];
         }
         $s['status'] = $s['remaining'] <= 0.004 ? 'paye' : ($s['paid'] > 0.004 ? 'partiel' : 'prevu');
+        if (children_pct($b) >= 99.995 && $s['paid'] <= 0.004) $s['status'] = 'reparti';   // tout est prélevé par ses sous-parts
         $out[] = ['b' => $b, 's' => $s];
     }
+    return $out;
+}
+
+/** $b est-elle au-dessus de $p (ou $p elle-même) ? Évite qu'une ligne soit prélevée dans sa propre sous-part. */
+function line_is_above(array $b, array $p): bool
+{
+    for ($i = 0; $p && $i <= MAX_SUB_LEVELS + 1; $i++, $p = line_parent($p)) {
+        if ((int) $p['id'] === (int) $b['id']) return true;
+    }
+    return false;
+}
+
+/** Lignes actives, chaque sous-part juste sous la ligne dont elle est prélevée. */
+function lines_in_tree_order(int $uid): array
+{
+    $rows = all("SELECT * FROM beneficiaries WHERE user_id = ? AND archived = 0 AND share_mode <> 'aucune'
+        ORDER BY FIELD(envelope, 'remuneration', 'impots', 'fonctionnement'), name", [$uid]);
+    $ids = array_column($rows, 'id');
+    $kids = [];
+    $roots = [];
+    foreach ($rows as $r) {
+        if ($r['share_mode'] === 'part_de' && $r['parent_id'] && in_array($r['parent_id'], $ids)) $kids[$r['parent_id']][] = $r;
+        else $roots[] = $r;
+    }
+    $out = [];
+    $walk = function (array $r, int $d) use (&$walk, &$out, $kids) {
+        $out[] = $r;
+        if ($d < MAX_SUB_LEVELS + 1) foreach ($kids[$r['id']] ?? [] as $k) $walk($k, $d + 1);
+    };
+    foreach ($roots as $r) $walk($r, 0);
     return $out;
 }
