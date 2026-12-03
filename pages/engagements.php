@@ -24,7 +24,7 @@ if (is_post()) {
     elseif (!isset($spendable[$env])) $error = "Choisissez l'enveloppe d'où sort l'argent (jamais le Bénéfice).";
     elseif (!isset(SHARE_MODES[$mode])) $error = 'Type de montant invalide.';
     elseif ($mode === 'pourcentage' && ($value <= 0 || $value > 100)) $error = 'Le pourcentage doit être entre 0 et 100.';
-    elseif ($mode === 'mensuel' && $value <= 0) $error = 'Indiquez le montant à payer par mois.';
+    elseif (isset(FIXED_MODES[$mode]) && $value <= 0) $error = 'Indiquez le montant à payer ' . FIXED_MODES[$mode] . '.';
     elseif ($mode === 'ponctuel' && $value <= 0) $error = 'Indiquez le montant prévu.';
     elseif ($mode === 'ponctuel' && $since === '') $error = 'Indiquez la date prévue.';
     elseif ($since !== '' && !valid_date($since)) $error = 'Date de début invalide.';
@@ -33,7 +33,7 @@ if (is_post()) {
         $acc = account_from_input($uid, $cur);
         if ($acc && (!($a = find_owned('accounts', $acc, $uid)) || $a['currency'] !== $cur)) $acc = null;
         $data = ['name' => mb_substr($name, 0, 120), 'envelope' => $env, 'share_mode' => $mode, 'share_value' => $mode === 'aucune' ? null : $value,
-            'share_currency' => $cur, 'activity_id' => count($aids) === 1 ? $aids[0] : null, 'activity_ids' => $aids ? implode(',', $aids) : null, 'account_id' => $acc,
+            'share_currency' => $cur, 'activity_id' => count($aids) === 1 ? $aids[0] : null, 'activity_ids' => $aids ? implode(',', $aids) : null, 'per_activity' => count($aids) > 1 && input('per_activity') === '1' ? 1 : 0, 'account_id' => $acc,
             'share_since' => $mode === 'aucune' ? null : ($since ?: date('Y-m-01'))];
         if ($b) update('beneficiaries', $data, $bid); else insert('beneficiaries', $data + ['user_id' => $uid]);
         flash('Ligne de budget enregistrée.');
@@ -59,7 +59,12 @@ foreach ($spendable as $k => $_) {
         $byEnv[$k][$c] = ['alloc' => envelope_allocated($uid, $k, null, $c, $from, $to), 'engaged' => 0.0, 'paid' => 0.0, 'left' => 0.0];
     }
 }
-foreach ($overview as $o) {
+$period = (string) input('per', 'mois');
+if (!isset(BUDGET_PERIODS[$period])) $period = 'mois';
+$refDate = $month === date('Y-m') ? today() : $from;
+[$pFrom, $pTo] = period_bounds($period, $refDate);
+if ($period !== 'mois') $byEnv = budget_period($uid, $pFrom, $pTo);
+foreach ($period === 'mois' ? $overview : [] as $o) {
     $r = &$byEnv[$o['b']['envelope']][$o['s']['currency']];
     $r['engaged'] += $o['s']['due'] + max(0, $o['s']['arrears']);
     $r['paid'] += $o['s']['paid'];
@@ -77,6 +82,10 @@ const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en
 
 <p class="muted" style="margin:0 0 10px;font-size:14px"><b>1. Reçu</b> : chaque entrée est répartie dans les enveloppes. <b>2. Prévu</b> : ce que vous avez prévu de payer (salaires, parts, loyer, réparation…), l'argent est mis de côté. <b>3. Payé</b> : le jour où vous payez, la dépense réelle est enregistrée et la ligne passe à « Payé ». <b>Libre</b> = reçu moins prévu.</p>
 
+<div class="filters">
+  <?php foreach (BUDGET_PERIODS as $k => $lbl): ?><a class="pill <?= $period === $k ? 'on' : '' ?>" href="<?= e(url('engagements', ['m' => $month, 'per' => $k])) ?>"><?= e($k === 'mois' ? month_fr($month) : ($k === 'annee' ? 'Année ' . substr($refDate, 0, 4) : $lbl)) ?></a><?php endforeach; ?>
+</div>
+<?php if ($period !== 'mois'): ?><p class="muted" style="margin:-4px 0 8px;font-size:13px">Du <?= e(date_fr($pFrom)) ?> au <?= e(date_fr($pTo)) ?> : prévu selon le montant par jour, semaine, mois ou an de chaque ligne.</p><?php endif; ?>
 <div class="card budget">
   <?php foreach ($byEnv as $k => $byCur): foreach ($byCur as $c => $v): if ($c === 'USD' && $v['alloc'] == 0 && $v['engaged'] == 0) continue;
     $free = $v['alloc'] - $v['engaged']; $base = max($v['alloc'], $v['engaged'], 0.01);
@@ -108,7 +117,7 @@ const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en
     <span class="tile" style="background:<?= $envInfo['color'] ?>"><?= icon($envInfo['icon']) ?></span>
     <div style="flex:1;min-width:0"><strong style="font-size:16px"><?= e($b['name']) ?></strong><br>
       <span class="chip" style="--c:<?= $st[1] ?>;margin:2px 0"><?= e($st[0]) ?></span><br>
-      <small><?= $b['share_mode'] === 'pourcentage' ? e(((float) $b['share_value'] + 0) . ' % de « ' . $envInfo['label'] . ' »') : ($once ? e(money($b['share_value'], $c) . ' une fois, le ' . date_fr($b['share_since'])) : e(money($b['share_value'], $c) . ' par mois')) ?>
+      <small><?= e(line_label($b)) ?>
       · <?= e(line_activity_names($b, $acts)) ?></small></div>
     <a class="btn btn-ghost btn-sm" href="<?= e(url('engagements', ['modifier' => $b['id']])) ?>#form" aria-label="Modifier"><?= icon('edit') ?></a>
   </div>
@@ -116,8 +125,8 @@ const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en
   <?php if ($once): ?>
   <div class="stats">
     <div class="stat"><small>Prévu le</small><strong><?= e(date_fr($b['share_since'])) ?></strong></div>
-    <div class="stat"><small>Montant prévu</small><strong><?= money($b['share_value'], $c) ?></strong></div>
-    <div class="stat"><small>Déjà payé</small><strong><?= money((float) $b['share_value'] - $s['remaining'], $c) ?></strong></div>
+    <div class="stat"><small>Montant prévu</small><strong><?= money(line_value($b), $c) ?></strong></div>
+    <div class="stat"><small>Déjà payé</small><strong><?= money(line_value($b) - $s['remaining'], $c) ?></strong></div>
   </div>
   <?php else: ?>
   <div class="stats">
@@ -126,8 +135,9 @@ const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en
     <div class="stat"><small>Acquis à ce jour</small><strong><?= money($s['earned'], $c) ?></strong></div>
     <div class="stat"><small>Déjà payé</small><strong><?= money($s['paid'], $c) ?></strong></div>
   </div>
+  <p class="muted" style="font-size:13px;margin:10px 0 0"><?php $eq = line_equivalents($b, $s); ?><?= $b['share_mode'] === 'pourcentage' ? 'Environ' : 'Soit' ?> <b><?= money($eq[0], $c) ?></b> par jour · <b><?= money($eq[1], $c) ?></b> par semaine · <b><?= money($eq[2], $c) ?></b> par mois · <b><?= money($eq[3], $c) ?></b> par an</p>
   <?php endif; ?>
-  <?php if ($b['share_mode'] === 'mensuel'): ?>
+  <?php if (isset(FIXED_MODES[$b['share_mode']])): ?>
     <p class="muted" style="font-size:13px;margin:10px 0 0"><?= $s['pct'] !== null ? 'Équivaut à environ <b>' . e(number_format($s['pct'], 1, ',', ' ')) . ' %</b> de « ' . e($envInfo['label']) . ' »' . (line_activities($b) ? (count(line_activities($b)) > 1 ? ' de ces activités' : ' de cette activité') : '') . ' (d\'après les entrées du mois).' : "Pas encore d'entrées ce mois pour calculer le pourcentage équivalent." ?></p>
   <?php endif; ?>
   <?php if (!$once && abs($s['arrears']) > 0.004): ?><p class="muted" style="font-size:13px;margin:6px 0 0">Reste des mois précédents : <b><?= money($s['arrears'], $c) ?></b></p><?php endif; ?>
@@ -145,7 +155,7 @@ const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en
 <?php
 $edit = $editId ? find_owned('beneficiaries', $editId, $uid) : null;
 $f = $edit ?? ['id' => null, 'name' => '', 'envelope' => $filter ?: 'remuneration', 'share_mode' => 'mensuel', 'share_value' => '', 'share_currency' => 'FC',
-    'activity_id' => null, 'activity_ids' => null, 'account_id' => null, 'share_since' => date('Y-m-01'), 'archived' => 0];
+    'activity_id' => null, 'activity_ids' => null, 'per_activity' => 0, 'account_id' => null, 'share_since' => date('Y-m-01'), 'archived' => 0];
 $selEnv = (string) input('envelope', $f['envelope']);
 ?>
 <h2 id="form"><?= $edit ? 'Modifier « ' . e($edit['name']) . ' »' : 'Prévoir une dépense' ?></h2>
@@ -171,6 +181,13 @@ $selEnv = (string) input('envelope', $f['envelope']);
     <label class="check"><input type="checkbox" name="activity_ids[]" value="<?= $a['id'] ?>" <?= in_array((int) $a['id'], $selActs, true) ? 'checked' : '' ?>> <?= e($a['name']) ?></label>
     <?php endforeach; ?>
   </div>
+  <?php if (count($acts) > 1): ?>
+  <div class="field"><span>Si plusieurs activités sont cochées, le montant fixe est…</span></div>
+  <div class="checks">
+    <label class="check"><input type="radio" name="per_activity" value="0" <?= empty($f['per_activity']) ? 'checked' : '' ?>> pour l'ensemble</label>
+    <label class="check"><input type="radio" name="per_activity" value="1" <?= !empty($f['per_activity']) ? 'checked' : '' ?>> pour chacune (additionné)</label>
+  </div>
+  <?php endif; ?>
   <?= account_field("D'où prendre l'argent ?", $accounts, $f['account_id']) ?>
   <?= field_input('share_since', 'À partir du (ou date prévue si une seule fois)', $f['share_since'] ?: date('Y-m-01'), 'date') ?>
   <p class="muted" style="font-size:13px;margin-top:0">Pourcentage : part de l'enveloppe choisie (ex. Justice : 10 % des 50 % de la Rémunération de sa moto). Montant par mois : l'application calcule le montant par jour et le pourcentage équivalent. Une seule fois : la ligne reste affichée jusqu'à ce qu'elle soit payée.</p>
