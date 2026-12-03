@@ -12,6 +12,7 @@ if (is_post()) {
     if (input('action') === 'supprimer' && $b) {
         tx(function () use ($bid, $uid) {
             q('UPDATE expenses SET beneficiary_id = NULL WHERE beneficiary_id = ? AND user_id = ?', [$bid, $uid]);
+            q("UPDATE beneficiaries SET share_mode = 'aucune', parent_id = NULL WHERE parent_id = ? AND user_id = ?", [$bid, $uid]);   // ses sous-parts restent, sans montant
             q('DELETE FROM beneficiaries WHERE id = ? AND user_id = ?', [$bid, $uid]);
         });
         flash('Ligne supprimée. Les dépenses déjà payées restent enregistrées.');
@@ -36,10 +37,25 @@ if (is_post()) {
     $aids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['activity_ids'] ?? [])), fn($i) => isset($acts[$i]))));
     $since = (string) input('share_since');
     $cur = currency_input('share_currency');
+    $parent = null;
+    if ($mode === 'part_de') {
+        $parent = ($pid = int_input('parent_id')) && $pid !== $bid ? find_owned('beneficiaries', $pid, $uid) : null;
+        if ($parent && in_array($parent['share_mode'], PARENT_MODES, true) && !$parent['archived']) {
+            $env = $parent['envelope'];
+            $cur = $parent['share_currency'] ?: 'FC';
+            $aids = [];
+            $taken = (float) scalar("SELECT COALESCE(SUM(share_value), 0) FROM beneficiaries WHERE parent_id = ? AND user_id = ? AND share_mode = 'part_de' AND archived = 0 AND id <> ?", [$parent['id'], $uid, (int) $bid]);
+        } else {
+            $parent = null;
+        }
+    }
     if ($name === '') $error = 'Indiquez le nom de la personne, ou de la charge (loyer, réparation…).';
     elseif (!isset($spendable[$env])) $error = "Choisissez l'enveloppe d'où sort l'argent (jamais le Bénéfice).";
     elseif (!isset(SHARE_MODES[$mode])) $error = 'Type de montant invalide.';
-    elseif ($mode === 'pourcentage' && ($value <= 0 || $value > 100)) $error = 'Le pourcentage doit être entre 0 et 100.';
+    elseif (in_array($mode, ['pourcentage', 'part_de'], true) && ($value <= 0 || $value > 100)) $error = 'Le pourcentage doit être entre 0 et 100.';
+    elseif ($mode === 'part_de' && !$parent) $error = 'Choisissez la ligne dans laquelle prendre ce pourcentage (une part en % ou un montant régulier).';
+    elseif ($mode === 'part_de' && $b && line_children($b)) $error = 'Cette ligne a déjà ses propres sous-parts : elle ne peut pas être elle-même une sous-part.';
+    elseif ($mode === 'part_de' && $taken + $value > 100) $error = 'Il ne reste que ' . (100 - $taken + 0) . ' % à prendre dans la part de « ' . $parent['name'] . ' ».';
     elseif (isset(FIXED_MODES[$mode]) && $value <= 0) $error = 'Indiquez le montant à payer ' . FIXED_MODES[$mode] . '.';
     elseif ($mode === 'ponctuel' && $value <= 0) $error = 'Indiquez le montant prévu.';
     elseif ($mode === 'ponctuel' && $since === '') $error = 'Indiquez la date prévue.';
@@ -50,7 +66,7 @@ if (is_post()) {
         if ($acc && (!($a = find_owned('accounts', $acc, $uid)) || $a['currency'] !== $cur)) $acc = null;
         $data = ['name' => mb_substr($name, 0, 120), 'first_name' => $first ?: null, 'last_name' => $last ?: null, 'role' => $role ?: null, 'is_person' => input('kind') === 'depense' ? 0 : 1, 'envelope' => $env, 'share_mode' => $mode, 'share_value' => $mode === 'aucune' ? null : $value,
             'share_currency' => $cur, 'activity_id' => count($aids) === 1 ? $aids[0] : null, 'activity_ids' => $aids ? implode(',', $aids) : null, 'per_activity' => count($aids) > 1 && input('per_activity') === '1' ? 1 : 0, 'account_id' => $acc,
-            'share_since' => $mode === 'aucune' ? null : ($since ?: date('Y-m-01'))];
+            'share_since' => $mode === 'aucune' ? null : ($since ?: date('Y-m-01')), 'parent_id' => $parent['id'] ?? null];
         if ($b) update('beneficiaries', $data, $bid); else insert('beneficiaries', $data + ['user_id' => $uid]);
         flash('Ligne de budget enregistrée.');
         redirect(url('engagements'));
@@ -155,11 +171,11 @@ foreach ($groups as $gTitle => $gItems): if (!$gItems) continue; ?>
   <?php else: ?>
   <div class="stats">
     <div class="stat"><small>Par jour</small><strong><?= money($s['per_day'], $c) ?></strong></div>
-    <div class="stat"><small><?= $b['share_mode'] === 'pourcentage' ? 'Prévu sur le mois' : 'Par mois' ?></small><strong><?= money($s['due'], $c) ?></strong></div>
+    <div class="stat"><small><?= !isset(FIXED_MODES[$b['share_mode']]) ? 'Prévu sur le mois' : 'Par mois' ?></small><strong><?= money($s['due'], $c) ?></strong></div>
     <div class="stat"><small>Acquis à ce jour</small><strong><?= money($s['earned'], $c) ?></strong></div>
     <div class="stat"><small>Déjà payé</small><strong><?= money($s['paid'], $c) ?></strong></div>
   </div>
-  <p class="muted" style="font-size:13px;margin:10px 0 0"><?php $eq = line_equivalents($b, $s); ?><?= $b['share_mode'] === 'pourcentage' ? 'Environ' : 'Soit' ?> <b><?= money($eq[0], $c) ?></b> par jour · <b><?= money($eq[1], $c) ?></b> par semaine · <b><?= money($eq[2], $c) ?></b> par mois · <b><?= money($eq[3], $c) ?></b> par an</p>
+  <p class="muted" style="font-size:13px;margin:10px 0 0"><?php $eq = line_equivalents($b, $s); ?><?= !isset(FIXED_MODES[$b['share_mode']]) ? 'Environ' : 'Soit' ?> <b><?= money($eq[0], $c) ?></b> par jour · <b><?= money($eq[1], $c) ?></b> par semaine · <b><?= money($eq[2], $c) ?></b> par mois · <b><?= money($eq[3], $c) ?></b> par an</p>
   <?php endif; ?>
   <?php if (isset(FIXED_MODES[$b['share_mode']])): ?>
     <p class="muted" style="font-size:13px;margin:10px 0 0"><?= $s['pct'] !== null ? 'Équivaut à environ <b>' . e(number_format($s['pct'], 1, ',', ' ')) . ' %</b> de « ' . e($envInfo['label']) . ' »' . (line_activities($b) ? (count(line_activities($b)) > 1 ? ' de ces activités' : ' de cette activité') : '') . ' (d\'après les entrées du mois).' : "Pas encore d'entrées ce mois pour calculer le pourcentage équivalent." ?></p>
@@ -179,7 +195,7 @@ foreach ($groups as $gTitle => $gItems): if (!$gItems) continue; ?>
 <?php
 $edit = $editId ? find_owned('beneficiaries', $editId, $uid) : null;
 $f = $edit ?? ['id' => null, 'name' => '', 'first_name' => '', 'last_name' => '', 'role' => '', 'envelope' => $filter ?: 'remuneration', 'share_mode' => 'mensuel', 'share_value' => '', 'share_currency' => 'FC',
-    'activity_id' => null, 'activity_ids' => null, 'per_activity' => 0, 'account_id' => null, 'share_since' => date('Y-m-01'), 'archived' => 0];
+    'activity_id' => null, 'activity_ids' => null, 'per_activity' => 0, 'parent_id' => null, 'account_id' => null, 'share_since' => date('Y-m-01'), 'archived' => 0];
 $kind = $edit ? (is_person_line($edit) ? 'personne' : 'depense') : ((string) input('type', input('kind', 'personne')) === 'depense' ? 'depense' : 'personne');
 if (!$edit && !isset($_REQUEST['envelope'])) $f['envelope'] = $filter ?: ($kind === 'personne' ? 'remuneration' : 'fonctionnement');
 $selEnv = (string) input('envelope', $f['envelope']);
@@ -211,6 +227,12 @@ $selEnv = (string) input('envelope', $f['envelope']);
     <?php endforeach; ?>
   </div>
   <?= field_select('share_mode', 'Comment est-ce calculé ?', SHARE_MODES, input('share_mode', $f['share_mode'])) ?>
+  <?php $parents = array_filter(all('SELECT * FROM beneficiaries WHERE user_id = ? AND archived = 0 ORDER BY name', [$uid]),
+      fn($p) => in_array($p['share_mode'], PARENT_MODES, true) && (int) $p['id'] !== (int) $f['id']);
+  $po = ['' => 'Choisir la ligne'];
+  foreach ($parents as $p) $po[$p['id']] = $p['name'] . ' (' . line_label($p) . ')'; ?>
+  <div class="only-part"><?= field_select('parent_id', 'Pris dans la part de…', $po, input('parent_id', $f['parent_id'] ?? '')) ?>
+    <p class="muted" style="font-size:13px;margin-top:-6px">Ex. : la dîme, 10 % de la part du propriétaire. L'enveloppe, la devise et les activités sont celles de cette ligne, et sa part diminue d'autant.</p></div>
   <div class="row2">
     <?= field_input('share_value', 'Pourcentage ou montant', input('share_value', $f['share_value'] !== null && $f['share_value'] !== '' ? (float) $f['share_value'] + 0 : ''), 'text', ['inputmode' => 'decimal', 'placeholder' => 'Ex. : 10 ou 300 000']) ?>
     <?= field_select('share_currency', 'Devise', CURRENCIES, $f['share_currency']) ?>
@@ -231,7 +253,7 @@ $selEnv = (string) input('envelope', $f['envelope']);
   <?php endif; ?>
   <?= account_field("D'où prendre l'argent ?", $accounts, $f['account_id']) ?>
   <?= field_input('share_since', 'À partir du (ou date prévue si une seule fois)', $f['share_since'] ?: date('Y-m-01'), 'date') ?>
-  <p class="muted" style="font-size:13px;margin-top:0">Pourcentage : part de l'enveloppe choisie (ex. Justice : 10 % des 50 % de la Rémunération de sa moto). Montant par mois : l'application calcule le montant par jour et le pourcentage équivalent. Une seule fois : la ligne reste affichée jusqu'à ce qu'elle soit payée.</p>
+  <p class="muted" style="font-size:13px;margin-top:0">Pourcentage : part de l'enveloppe choisie (ex. Justice : 10 % des 50 % de la Rémunération de sa moto). % de la part d'une autre ligne : pris dans la part de quelqu'un (ex. dîme 10 % de la part du propriétaire), qui touche le reste. Montant par mois : l'application calcule le montant par jour et le pourcentage équivalent. Une seule fois : la ligne reste affichée jusqu'à ce qu'elle soit payée.</p>
   <button class="btn btn-primary btn-block"><?= icon('check') ?>Enregistrer</button>
 </form>
 <?php if ($edit): ?>
