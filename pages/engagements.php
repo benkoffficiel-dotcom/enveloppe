@@ -13,14 +13,22 @@ if (is_post()) {
         update('beneficiaries', ['archived' => $b['archived'] ? 0 : 1], $bid);
         redirect(url('engagements'));
     }
-    $name = trim((string) input('name'));
+    $first = mb_substr(trim((string) input('first_name')), 0, 60);
+    $last = mb_substr(trim((string) input('last_name')), 0, 80);
+    $role = mb_substr(trim((string) input('role')), 0, 80);
+    if (input('kind') === 'depense') {
+        $first = '';
+        $role = '';
+        $last = mb_substr(trim((string) input('charge_name')), 0, 80);
+    }
+    $name = trim($first . ' ' . $last);
     $env = (string) input('envelope', 'remuneration');
     $mode = (string) input('share_mode', 'aucune');
     $value = parse_amount(input('share_value'));
     $aids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['activity_ids'] ?? [])), fn($i) => isset($acts[$i]))));
     $since = (string) input('share_since');
     $cur = currency_input('share_currency');
-    if ($name === '') $error = 'Indiquez pour qui ou pour quoi (personne, loyer, réparation…).';
+    if ($name === '') $error = 'Indiquez le nom de la personne, ou de la charge (loyer, réparation…).';
     elseif (!isset($spendable[$env])) $error = "Choisissez l'enveloppe d'où sort l'argent (jamais le Bénéfice).";
     elseif (!isset(SHARE_MODES[$mode])) $error = 'Type de montant invalide.';
     elseif ($mode === 'pourcentage' && ($value <= 0 || $value > 100)) $error = 'Le pourcentage doit être entre 0 et 100.';
@@ -32,7 +40,7 @@ if (is_post()) {
         $_POST['account_id'] = input('account_id');
         $acc = account_from_input($uid, $cur);
         if ($acc && (!($a = find_owned('accounts', $acc, $uid)) || $a['currency'] !== $cur)) $acc = null;
-        $data = ['name' => mb_substr($name, 0, 120), 'envelope' => $env, 'share_mode' => $mode, 'share_value' => $mode === 'aucune' ? null : $value,
+        $data = ['name' => mb_substr($name, 0, 120), 'first_name' => $first ?: null, 'last_name' => $last ?: null, 'role' => $role ?: null, 'is_person' => input('kind') === 'depense' ? 0 : 1, 'envelope' => $env, 'share_mode' => $mode, 'share_value' => $mode === 'aucune' ? null : $value,
             'share_currency' => $cur, 'activity_id' => count($aids) === 1 ? $aids[0] : null, 'activity_ids' => $aids ? implode(',', $aids) : null, 'per_activity' => count($aids) > 1 && input('per_activity') === '1' ? 1 : 0, 'account_id' => $acc,
             'share_since' => $mode === 'aucune' ? null : ($since ?: date('Y-m-01'))];
         if ($b) update('beneficiaries', $data, $bid); else insert('beneficiaries', $data + ['user_id' => $uid]);
@@ -111,11 +119,19 @@ const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en
   <div class="card"><?= empty_state('users', "Rien de prévu ici. Exemples : Justice, 10 % de la Rémunération de sa moto ; un loyer de 300 000 FC par mois ; une réparation de 150 000 FC le 15.") ?></div>
 <?php endif; ?>
 
-<?php foreach ($shown as $o): $b = $o['b']; $s = $o['s']; $c = $s['currency']; $envInfo = ENVELOPES[$b['envelope']]; $st = BUDGET_STATUS[$s['status']]; $once = $b['share_mode'] === 'ponctuel'; ?>
+<div class="row2" style="margin-bottom:6px">
+  <a class="btn btn-primary btn-sm" href="<?= e(url('engagements', ['type' => 'personne'])) ?>#form"><?= icon('users') ?>Ajouter une personne</a>
+  <a class="btn btn-ghost btn-sm" href="<?= e(url('engagements', ['type' => 'depense'])) ?>#form"><?= icon('plus') ?>Autre dépense prévue</a>
+</div>
+<?php $groups = ['Équipe : paie de chacun' => array_filter($shown, fn($o) => is_person_line($o['b'])),
+    'Autres dépenses prévues' => array_filter($shown, fn($o) => !is_person_line($o['b']))];
+foreach ($groups as $gTitle => $gItems): if (!$gItems) continue; ?>
+<h2><?= e($gTitle) ?></h2>
+<?php foreach ($gItems as $o): $b = $o['b']; $s = $o['s']; $c = $s['currency']; $envInfo = ENVELOPES[$b['envelope']]; $st = BUDGET_STATUS[$s['status']]; $once = $b['share_mode'] === 'ponctuel'; ?>
 <div class="card">
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
     <span class="tile" style="background:<?= $envInfo['color'] ?>"><?= icon($envInfo['icon']) ?></span>
-    <div style="flex:1;min-width:0"><strong style="font-size:16px"><?= e($b['name']) ?></strong><br>
+    <div style="flex:1;min-width:0"><strong style="font-size:16px"><?= e($b['name']) ?></strong><?= $b['role'] ? ' <small class="muted">· ' . e($b['role']) . '</small>' : '' ?><br>
       <span class="chip" style="--c:<?= $st[1] ?>;margin:2px 0"><?= e($st[0]) ?></span><br>
       <small><?= e(line_label($b)) ?>
       · <?= e(line_activity_names($b, $acts)) ?></small></div>
@@ -150,19 +166,36 @@ const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en
     <?php endif; ?>
   </div>
 </div>
-<?php endforeach; ?>
+<?php endforeach; endforeach; ?>
 
 <?php
 $edit = $editId ? find_owned('beneficiaries', $editId, $uid) : null;
-$f = $edit ?? ['id' => null, 'name' => '', 'envelope' => $filter ?: 'remuneration', 'share_mode' => 'mensuel', 'share_value' => '', 'share_currency' => 'FC',
+$f = $edit ?? ['id' => null, 'name' => '', 'first_name' => '', 'last_name' => '', 'role' => '', 'envelope' => $filter ?: 'remuneration', 'share_mode' => 'mensuel', 'share_value' => '', 'share_currency' => 'FC',
     'activity_id' => null, 'activity_ids' => null, 'per_activity' => 0, 'account_id' => null, 'share_since' => date('Y-m-01'), 'archived' => 0];
+$kind = $edit ? (is_person_line($edit) ? 'personne' : 'depense') : ((string) input('type', input('kind', 'personne')) === 'depense' ? 'depense' : 'personne');
+if (!$edit && !isset($_REQUEST['envelope'])) $f['envelope'] = $filter ?: ($kind === 'personne' ? 'remuneration' : 'fonctionnement');
 $selEnv = (string) input('envelope', $f['envelope']);
 ?>
-<h2 id="form"><?= $edit ? 'Modifier « ' . e($edit['name']) . ' »' : 'Prévoir une dépense' ?></h2>
-<form method="post" class="card" action="<?= e(url('engagements')) ?>">
+<h2 id="form"><?= $edit ? 'Modifier « ' . e($edit['name']) . ' »' : ($kind === 'personne' ? 'Ajouter une personne et sa paie' : 'Prévoir une dépense') ?></h2>
+<form method="post" class="card kind-form" action="<?= e(url('engagements')) ?>">
+  <div class="checks">
+    <label class="check"><input type="radio" name="kind" value="personne" <?= $kind === 'personne' ? 'checked' : '' ?>> Une personne à payer</label>
+    <label class="check"><input type="radio" name="kind" value="depense" <?= $kind === 'depense' ? 'checked' : '' ?>> Une autre dépense</label>
+  </div>
   <?= csrf_field() ?>
   <?php if ($edit): ?><input type="hidden" name="id" value="<?= $edit['id'] ?>"><?php endif; ?>
-  <?= field_input('name', 'Pour qui ou pour quoi ?', input('name', $f['name']), 'text', ['required' => true, 'placeholder' => 'Ex. : Justice, loyer du dépôt, réparation moto…']) ?>
+  <div class="only-person">
+  <div class="row2">
+    <?= field_input('first_name', 'Prénom', input('first_name', $f['first_name'] ?? ''), 'text', ['placeholder' => 'Ex. : Justice', 'maxlength' => 60]) ?>
+    <?= field_input('last_name', 'Nom', input('last_name', $kind === 'personne' ? ($f['last_name'] ?? '') : ''), 'text', ['placeholder' => 'Ex. : Kabongo', 'maxlength' => 80]) ?>
+  </div>
+  <?= field_input('role', 'Rôle (facultatif)', input('role', $f['role'] ?? ''), 'text', ['list' => 'roles', 'placeholder' => 'Ex. : Manager, Apporteur d\'affaires…', 'maxlength' => 80]) ?>
+  <datalist id="roles"><?php foreach (BENEFICIARY_ROLES as $r): ?><option value="<?= e($r) ?>"><?php endforeach; ?></datalist>
+  <h3 style="margin:6px 0 10px;font-size:15px">Sa paie</h3>
+  </div>
+  <div class="only-charge">
+  <?= field_input('charge_name', 'Quelle dépense ?', input('charge_name', $kind === 'depense' ? $f['name'] : ''), 'text', ['placeholder' => 'Ex. : Loyer du dépôt, réparation moto, vignette…', 'maxlength' => 120]) ?>
+  </div>
   <div class="field"><span>Dans quelle enveloppe ?</span></div>
   <div class="env-pick">
     <?php foreach ($spendable as $code => $env): ?>
@@ -201,7 +234,7 @@ $selEnv = (string) input('envelope', $f['envelope']);
 <h2>Sans montant prévu ou retirés</h2>
 <div class="list">
 <?php foreach ($others as $b): ?>
-  <a href="<?= e(url('engagements', ['modifier' => $b['id']])) ?>#form" style="<?= $b['archived'] ? 'opacity:.5' : '' ?>"><span class="grow"><?= e($b['name']) ?><br><small><?= e(env_label($b['envelope'])) ?><?= $b['archived'] ? ' · arrêté' : '' ?></small></span><span class="chev"><?= icon('chevron') ?></span></a>
+  <a href="<?= e(url('engagements', ['modifier' => $b['id']])) ?>#form" style="<?= $b['archived'] ? 'opacity:.5' : '' ?>"><span class="grow"><?= e($b['name']) ?><?= $b['role'] ? ' · ' . e($b['role']) : '' ?><br><small><?= e(env_label($b['envelope'])) ?><?= $b['archived'] ? ' · arrêté' : '' ?></small></span><span class="chev"><?= icon('chevron') ?></span></a>
 <?php endforeach; ?>
 </div>
 <?php endif;

@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 const SHARE_MODES = ['jour' => 'Montant par jour', 'semaine' => 'Montant par semaine', 'mensuel' => 'Montant par mois', 'annuel' => 'Montant par an',
     'pourcentage' => "% de l'enveloppe", 'ponctuel' => 'Une seule fois, à une date', 'aucune' => 'Pas de montant prévu'];
+const BENEFICIARY_ROLES = ['Propriétaire', 'Associé', 'Manager', 'Gestionnaire', 'Chauffeur', "Apporteur d'affaires", 'Conseiller', 'Employé', 'Bailleur', 'Fournisseur'];
 const FIXED_MODES = ['jour' => 'par jour', 'semaine' => 'par semaine', 'mensuel' => 'par mois', 'annuel' => 'par an'];
 const BUDGET_PERIODS = ['jour' => "Aujourd'hui", 'semaine' => 'Cette semaine', 'mois' => 'Mois', 'annee' => 'Année'];
 
@@ -110,6 +111,12 @@ function line_covers(array $b, ?int $activityId): bool
     return !$activityId || !$ids || in_array($activityId, $ids, true);
 }
 
+/** Ligne de paie d'une personne (prénom ou rôle connus), par opposition à une autre dépense prévue. */
+function is_person_line(array $b): bool
+{
+    return (bool) ($b['is_person'] ?? 1);
+}
+
 /** Description courte : « 10 % de Rémunération », « 25 000 FC par moto par semaine (total 50 000 FC) », « 150 000 FC une fois, le 15/12 ». */
 function line_label(array $b): string
 {
@@ -198,7 +205,7 @@ function share_for_month(int $uid, array $b, string $month): array
         $r['pct'] = $value;
         $r['earned'] = $remEff * $value / 100;                          // acquis à ce jour
         $r['due'] = $isCurrent ? ($projected * $value / 100) * $activeDays / $daysInMonth : $r['earned'];
-        $r['per_day'] = $elapsed > 0 ? $r['earned'] / max(1, min($elapsed, $activeDays)) : $projected * $value / 100 / $daysInMonth;
+        $r['per_day'] = $elapsed > 0 && $r['earned'] > 0 ? $r['earned'] / max(1, min($elapsed, $activeDays)) : $projected * $value / 100 / $daysInMonth;
     } else {
         $r['per_day'] = line_per_day($b, $from);
         $r['due'] = $r['per_day'] * $activeDays;                       // dû pour le mois (au prorata si début en cours de mois)
