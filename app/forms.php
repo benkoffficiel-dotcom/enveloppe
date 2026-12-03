@@ -16,7 +16,49 @@ function account_options(array $accounts): array
     foreach ($accounts as $a) {
         $o[$a['id']] = ['label' => $a['name'] . ' (' . (ACCOUNT_TYPES[$a['type']]['label'] ?? '') . ', ' . $a['currency'] . ')', 'data' => ['currency' => $a['currency']]];
     }
+    $o['__new'] = '+ Nouvel endroit (écrire le nom)…';
     return $o;
+}
+
+/** Liste « où est l'argent » + champ pour écrire un nouvel endroit (créé et ajouté à la liste). */
+function account_field(string $label, array $accounts, mixed $selected): string
+{
+    $isNew = input('account_id') === '__new';
+    return '<div class="account-field">' . field_select('account_id', $label, account_options($accounts), $isNew ? '__new' : $selected)
+        . '<div class="new-account"' . ($isNew ? '' : ' hidden') . '>'
+        . field_input('new_account', "Nom du nouvel endroit", input('new_account'), 'text', ['placeholder' => 'Ex. : M-Pesa, Orange Money, Rawbank, Caisse bureau', 'maxlength' => 120])
+        . '</div></div>';
+}
+
+/** Devine le type d'un compte d'après son nom. */
+function guess_account_type(string $name): string
+{
+    $n = mb_strtolower($name);
+    return match (true) {
+        (bool) preg_match('/m-?pesa|orange|airtel|afri ?money|mobile|money|vodacom|africell/', $n) => 'mobile_money',
+        (bool) preg_match('/banque|bank|equity|rawbank|tmb|bcdc|ecobank|fbn|access|sofibanque|bgfi|uba|stanbic|coopec/', $n) => 'banque',
+        (bool) preg_match('/caisse|cash|coffre|esp[eè]ce/', $n) => 'caisse',
+        default => 'autre',
+    };
+}
+
+/** Retourne l'id du compte choisi ou du nouvel endroit écrit (créé s'il n'existe pas). */
+function account_from_input(int $uid, string $currency): ?int
+{
+    if (input('account_id') !== '__new') {
+        return int_input('account_id');
+    }
+    $name = trim((string) input('new_account'));
+    if ($name === '') {
+        return null;
+    }
+    $name = mb_substr($name, 0, 120);
+    $id = scalar('SELECT id FROM accounts WHERE user_id = ? AND name = ? AND currency = ?', [$uid, $name, $currency]);
+    if ($id) {
+        q('UPDATE accounts SET archived = 0 WHERE id = ?', [$id]);
+        return (int) $id;
+    }
+    return insert('accounts', ['user_id' => $uid, 'name' => $name, 'type' => guess_account_type($name), 'currency' => $currency]);
 }
 
 /** Valide et nettoie les champs communs. Retourne [données, erreur]. */
@@ -30,7 +72,10 @@ function validate_common(int $uid, array $acts): array
     if ($date > date('Y-m-d', strtotime('+1 day'))) return [null, 'La date ne peut pas être dans le futur.'];
     if ($amount <= 0) return [null, 'Le montant doit être supérieur à zéro.'];
     $currency = currency_input();
-    $accountId = int_input('account_id');
+    if (input('account_id') === '__new' && trim((string) input('new_account')) === '') {
+        return [null, "Écrivez le nom du nouvel endroit (caisse, banque, Mobile Money…)."];
+    }
+    $accountId = account_from_input($uid, $currency);
     $account = $accountId ? find_owned('accounts', $accountId, $uid) : null;
     if ($accountId && !$account) $accountId = null;
     if ($account && $account['currency'] !== $currency) {

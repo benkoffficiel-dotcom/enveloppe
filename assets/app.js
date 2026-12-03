@@ -64,23 +64,29 @@
     });
   });
 
-  // Catégories selon l'enveloppe choisie dans une dépense
-  var catSel = document.querySelector('select[name=category_id]');
-  function filterCats() {
-    if (!catSel) return;
-    var env = (document.querySelector('input[name=envelope]:checked') || {}).value;
-    var first = null;
-    Array.prototype.forEach.call(catSel.options, function (o) {
+  // Catégories et engagements selon l'enveloppe choisie dans une dépense
+  function filterByEnv(sel, env) {
+    if (!sel) return;
+    Array.prototype.forEach.call(sel.options, function (o) {
       var show = !o.dataset.env || o.dataset.env === env;
       o.hidden = !show; o.disabled = !show;
-      if (show && !first && o.value) first = o;
     });
-    if (catSel.selectedOptions[0] && catSel.selectedOptions[0].disabled) catSel.value = '';
-    var ben = document.getElementById('beneficiary-field');
-    if (ben) ben.hidden = env !== 'remuneration';
+    if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = '';
+  }
+  var catSel = document.querySelector('select[name=category_id]');
+  var benSel = document.querySelector('select[name=beneficiary_id]');
+  function filterCats() {
+    var env = (document.querySelector('input[name=envelope]:checked') || {}).value;
+    filterByEnv(catSel, env);
+    filterByEnv(benSel, env);
   }
   document.querySelectorAll('input[name=envelope]').forEach(function (r) { r.addEventListener('change', filterCats); });
   filterCats();
+  // Un engagement choisi propose son compte « d'où prendre l'argent »
+  if (benSel) benSel.addEventListener('change', function () {
+    var o = benSel.selectedOptions[0], acc = document.querySelector('select[name=account_id]');
+    if (o && o.dataset.account && acc) { acc.value = o.dataset.account; acc.dispatchEvent(new Event('change')); }
+  });
 
   // Pourcentages : total = 100
   var pctForm = document.getElementById('pct-form');
@@ -93,6 +99,20 @@
     };
     pctForm.addEventListener('input', upd); upd();
   }
+
+  // « Nouvel endroit » : affiche le champ pour écrire le nom
+  document.querySelectorAll('.account-field').forEach(function (box) {
+    var sel = box.querySelector('select');
+    var extra = box.querySelector('.new-account');
+    var inp = extra && extra.querySelector('input');
+    var sync = function () {
+      var isNew = sel.value === '__new';
+      extra.hidden = !isNew;
+      if (inp) inp.required = isNew;
+      if (isNew && inp && document.activeElement === sel) inp.focus();
+    };
+    sel.addEventListener('change', sync); sync();
+  });
 
   // Confirmation
   document.querySelectorAll('form[data-confirm]').forEach(function (f) {

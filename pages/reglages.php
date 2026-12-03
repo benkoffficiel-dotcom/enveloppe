@@ -140,7 +140,7 @@ $days = array_slice(DAYS_FR, 1, null, true);
 
 <h2 id="beneficiaires"><?= icon('users') ?> Bénéficiaires de la rémunération</h2>
 <div class="card">
-  <p class="muted" style="margin-top:0">La Rémunération (<?= (float) $current['pct_remuneration'] + 0 ?> %) se partage entre vous et vos associés : choisissez le bénéficiaire en saisissant une dépense de Rémunération.</p>
+  <p class="muted" style="margin-top:0">La Rémunération (<?= (float) $current['pct_remuneration'] + 0 ?> %) se partage entre vous et vos associés. Pour donner à quelqu'un un pourcentage ou un montant par mois, utilisez <a href="<?= e(url('engagements')) ?>">Engagements à payer</a>.</p>
   <div class="list" style="box-shadow:none;margin-bottom:10px">
   <?php foreach ($bens as $b): ?>
     <div style="<?= $b['archived'] ? 'opacity:.5' : '' ?>"><span class="grow"><?= e($b['name']) ?></span>

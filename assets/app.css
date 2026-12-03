@@ -180,3 +180,16 @@ body.guest{background:linear-gradient(160deg,#312e81,#4338ca 45%,#0ea5e9)}
 .auth .links a{color:#fff;font-weight:600;text-decoration:underline}
 .code-input{text-align:center;font-size:28px;letter-spacing:10px;font-weight:700}
 @media (min-width:700px){.split{grid-template-columns:repeat(4,1fr)}.env-grid{grid-template-columns:repeat(4,1fr)}.stats{grid-template-columns:repeat(4,1fr)}}
+
+/* Conseiller */
+.chat{display:flex;flex-direction:column;gap:10px;padding-bottom:6px}
+.bubble{max-width:88%;padding:11px 14px;border-radius:18px;font-size:14.5px;line-height:1.45;word-wrap:break-word}
+.bubble.bot{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:6px}
+.bubble.me{align-self:flex-end;background:var(--primary);color:#fff;border-bottom-right-radius:6px}
+.bubble .btn{margin-top:10px}
+.chat-chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}
+.chat-chips .pill{cursor:pointer;font:inherit;font-size:13px}
+.chat-form{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));background:var(--bg);padding:6px 0}
+.chat-input{display:flex;gap:8px}
+.chat-input input{flex:1;min-width:0;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:16px}
+.chat-input .btn{padding:0 16px}

@@ -30,6 +30,11 @@ if (is_post()) {
         $error = 'Date de début invalide.';
     } else {
         $acc = int_input('default_account_id');
+        if (input('default_account_id') === '__new' && trim((string) input('new_account')) !== '') {
+            $_POST['account_id'] = '__new';
+            $acc = account_from_input($uid, currency_input());
+            $accounts = user_accounts($uid);
+        }
         if ($acc && isset($accounts[$acc]) && $accounts[$acc]['currency'] !== currency_input()) {
             $acc = null;
             flash("Le compte par défaut n'a pas la même devise que l'activité : il a été retiré.", 'err');
@@ -73,7 +78,10 @@ if ($edit || $isNew):
         <?= field_select('currency', 'Devise habituelle', CURRENCIES, $a['currency']) ?>
         <?= field_input('color', 'Couleur', $a['color'], 'color') ?>
       </div>
-      <?= field_select('default_account_id', "Où arrive l'argent par défaut ?", $accOpts, $a['default_account_id']) ?>
+      <div class="account-field">
+        <?= field_select('default_account_id', "Où arrive l'argent par défaut ?", $accOpts, $a['default_account_id']) ?>
+        <div class="new-account" hidden><?= field_input('new_account', 'Nom du nouvel endroit', '', 'text', ['placeholder' => 'Ex. : M-Pesa, Rawbank, Caisse bureau', 'maxlength' => 120]) ?></div>
+      </div>
 
       <h3><?= icon('plug') ?> Connecteur (import automatique, facultatif)</h3>
       <p class="muted" style="font-size:13px;margin-top:0">Si une autre application fournit le chiffre d'affaires, indiquez son adresse et sa clé secrète. L'import se fait chaque jour automatiquement. <a href="<?= e(url('aide-connecteur')) ?>">Format attendu</a></p>
