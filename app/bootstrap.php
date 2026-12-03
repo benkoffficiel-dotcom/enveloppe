@@ -25,8 +25,12 @@ function load_config(): array
             return require $file;
         }
     }
-    http_response_code(500);
-    exit("Configuration introuvable : créez le fichier enveloppes-config.php (voir docs/INSTALLATION.md).");
+    if (PHP_SAPI === 'cli') {
+        fwrite(STDERR, "Configuration introuvable : ouvrez le site une première fois pour l'installer.\n");
+        exit(1);
+    }
+    require __DIR__ . '/installer.php';
+    exit;
 }
 
 foreach (['logs', 'receipts', 'sessions'] as $dir) {
@@ -58,8 +62,8 @@ if (config('debug')) {
 }
 
 require __DIR__ . '/db.php';
-require __DIR__ . '/helpers.php';
-require __DIR__ . '/icons.php';
+require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/icons.php';
 require __DIR__ . '/mailer.php';
 require __DIR__ . '/auth.php';
 require __DIR__ . '/ledger.php';
