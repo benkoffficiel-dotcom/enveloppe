@@ -18,6 +18,16 @@ if (is_post()) {
         flash('Ligne supprimée. Les dépenses déjà payées restent enregistrées.');
         redirect(url('engagements'));
     }
+    if (input('action') === 'copier' && $b && $b['share_mode'] !== 'part_de') {
+        $to = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['copy_acts'] ?? [])), fn($i) => isset($acts[$i]))));
+        if (!$to) {
+            flash('Cochez au moins une activité où copier « ' . $b['name'] . ' ».', 'error');
+            redirect(url('engagements'));
+        }
+        $newId = tx(fn() => copy_line($uid, $b, null, $to));
+        flash('« ' . $b['name'] . ' » et ses prélèvements sont copiés vers ' . implode(', ', array_map(fn($i) => $acts[$i]['name'], $to)) . '. Modifiez la copie si besoin.');
+        redirect(url('engagements', ['modifier' => $newId]) . '#form');
+    }
     if (input('action') === 'archive' && $b) {
         update('beneficiaries', ['archived' => $b['archived'] ? 0 : 1], $bid);
         redirect(url('engagements'));
@@ -54,7 +64,8 @@ if (is_post()) {
     elseif (!isset(SHARE_MODES[$mode])) $error = 'Type de montant invalide.';
     elseif (in_array($mode, ['pourcentage', 'part_de'], true) && ($value <= 0 || $value > 100)) $error = 'Le pourcentage doit être entre 0 et 100.';
     elseif ($mode === 'part_de' && !$parent) $error = 'Choisissez la ligne dans laquelle prendre ce pourcentage (une part en % ou un montant régulier).';
-    elseif ($mode === 'part_de' && $b && line_children($b)) $error = 'Cette ligne a déjà ses propres sous-parts : elle ne peut pas être elle-même une sous-part.';
+    elseif ($mode === 'part_de' && $b && line_is_above($b, $parent)) $error = 'Impossible : « ' . $parent['name'] . ' » est déjà prélevé dans cette ligne.';
+    elseif ($mode === 'part_de' && line_depth($parent) >= MAX_SUB_LEVELS) $error = 'Trop de niveaux : on peut prélever au plus ' . MAX_SUB_LEVELS . ' fois l\'une dans l\'autre.';
     elseif ($mode === 'part_de' && $taken + $value > 100) $error = 'Il ne reste que ' . (100 - $taken + 0) . ' % à prendre dans la part de « ' . $parent['name'] . ' ».';
     elseif (isset(FIXED_MODES[$mode]) && $value <= 0) $error = 'Indiquez le montant à payer ' . FIXED_MODES[$mode] . '.';
     elseif ($mode === 'ponctuel' && $value <= 0) $error = 'Indiquez le montant prévu.';
@@ -103,7 +114,7 @@ foreach ($period === 'mois' ? $overview : [] as $o) {
     $r['left'] += max(0, $o['s']['remaining']);
     unset($r);
 }
-const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en partie', '#f59e0b'], 'paye' => ['Payé', '#10b981']];
+const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en partie', '#f59e0b'], 'paye' => ['Payé', '#10b981'], 'reparti' => ['Entièrement réparti', '#6366f1']];
 ?>
 <?php if ($error): ?><div class="flash flash-err"><?= icon('alert') ?><span><?= e($error) ?></span></div><?php endif; ?>
 
@@ -151,7 +162,7 @@ const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en
     'Autres dépenses prévues' => array_filter($shown, fn($o) => !is_person_line($o['b']))];
 foreach ($groups as $gTitle => $gItems): if (!$gItems) continue; ?>
 <h2 id="<?= str_starts_with($gTitle, 'Équipe') ? 'equipe' : 'autres' ?>"><?= e($gTitle) ?></h2>
-<?php foreach ($gItems as $o): $b = $o['b']; $s = $o['s']; $c = $s['currency']; $envInfo = ENVELOPES[$b['envelope']]; $st = BUDGET_STATUS[$s['status']]; $once = $b['share_mode'] === 'ponctuel'; ?>
+<?php foreach ($gItems as $o): $b = $o['b']; $s = $o['s']; $c = $s['currency']; $envInfo = ENVELOPES[$b['envelope']]; $st = BUDGET_STATUS[$s['status']]; $once = $b['share_mode'] === 'ponctuel'; $split = $s['status'] === 'reparti'; ?>
 <div class="card">
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
     <span class="tile" style="background:<?= $envInfo['color'] ?>"><?= icon($envInfo['icon']) ?></span>
@@ -162,6 +173,9 @@ foreach ($groups as $gTitle => $gItems): if (!$gItems) continue; ?>
     <a class="btn btn-ghost btn-sm" href="<?= e(url('engagements', ['modifier' => $b['id']])) ?>#form" aria-label="Modifier"><?= icon('edit') ?></a>
   </div>
   <div class="alert" style="background:var(--bg);color:var(--ink);margin-bottom:10px"><?= icon('wallet') ?><span>À prendre dans <b><?= e($envInfo['label']) ?></b><?= line_activities($b) ? ' de ' . e(line_activity_names($b, $acts)) : '' ?>, depuis <b><?= e($allAccounts[$b['account_id']]['name'] ?? 'le compte de votre choix') ?></b>.</span></div>
+  <?php if ($split): ?>
+  <p class="muted" style="font-size:14px;margin:4px 0 0">Toute cette part est répartie entre <?= e(implode(', ', array_column(line_children($b), 'name'))) ?> : chaque ligne se paie séparément, juste en dessous.</p>
+  <?php else: ?>
   <?php if ($once): ?>
   <div class="stats">
     <div class="stat"><small>Prévu le</small><strong><?= e(date_fr($b['share_since'])) ?></strong></div>
@@ -189,8 +203,19 @@ foreach ($groups as $gTitle => $gItems): if (!$gItems) continue; ?>
         'account_id' => $b['account_id'], 'amount' => $amt, 'currency' => $c, 'note' => $b['name'] . ($once ? '' : ' · ' . month_fr($month))]))) ?>"><?= icon('out') ?>Payer</a>
     <?php endif; ?>
   </div>
+  <?php endif; ?>
   <?php if (in_array($b['share_mode'], PARENT_MODES, true)): ?>
-  <a class="btn btn-ghost btn-sm btn-block" style="margin-top:10px" href="<?= e(url('engagements', ['type' => 'depense', 'share_mode' => 'part_de', 'parent_id' => $b['id']])) ?>#form"><?= icon('pie') ?>Prélever une part (dîme, dons…)</a>
+  <?php if (line_depth($b) < MAX_SUB_LEVELS): ?>
+  <a class="btn btn-ghost btn-sm btn-block" style="margin-top:10px" href="<?= e(url('engagements', ['type' => 'depense', 'share_mode' => 'part_de', 'parent_id' => $b['id']])) ?>#form"><?= icon('pie') ?><?= $b['share_mode'] === 'part_de' ? 'Répartir cette part' : 'Prélever une part (dîme, dons…)' ?></a>
+  <?php endif; ?>
+  <?php endif; ?>
+  <?php if ($b['share_mode'] !== 'part_de' && count($acts) > 1): ?>
+  <details class="copy-line"><summary class="btn btn-ghost btn-sm btn-block"><?= icon('plus') ?>Copier vers une autre activité</summary>
+    <form method="post" action="<?= e(url('engagements')) ?>" style="margin-top:10px"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $b['id'] ?>">
+      <p class="muted" style="font-size:13px;margin:0 0 8px">Copie cette ligne<?= line_children($b) ? ' et ses prélèvements' : '' ?> pour l'activité choisie ; vous pourrez ensuite la modifier.</p>
+      <div class="checks"><?php foreach ($acts as $a): if (in_array((int) $a['id'], line_activities($b) ?? [], true)) continue; ?>
+        <label class="check"><input type="checkbox" name="copy_acts[]" value="<?= $a['id'] ?>"> <?= e($a['name']) ?></label><?php endforeach; ?></div>
+      <button class="btn btn-primary btn-sm btn-block" name="action" value="copier" style="margin-top:10px">Copier</button></form></details>
   <?php endif; ?>
 </div>
 <?php endforeach; endforeach; ?>

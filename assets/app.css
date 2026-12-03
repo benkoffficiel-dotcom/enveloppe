@@ -305,3 +305,4 @@ h2{margin:30px 4px 12px}
 .kind-form .only-part{display:none}
 .kind-form:has(select[name=share_mode] option[value=part_de]:checked) .only-part{display:block}
 .kind-form:has(select[name=share_mode] option[value=part_de]:checked) .not-part{display:none}
+.copy-line{margin-top:8px}.copy-line>summary{list-style:none}.copy-line>summary::-webkit-details-marker{display:none}
