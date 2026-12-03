@@ -30,6 +30,7 @@ $qs = fn(array $p) => url('operations', array_filter(['t' => $type, 'a' => $acti
   <select name="a" onchange="this.form.submit()"><option value="">Toutes les activités</option><?php foreach ($acts as $a): ?><option value="<?= $a['id'] ?>" <?= $activityId == $a['id'] ? 'selected' : '' ?>><?= e($a['name']) ?></option><?php endforeach; ?></select>
   <input type="month" name="m" value="<?= e($month) ?>" onchange="this.form.submit()">
 </form>
+<p class="muted" style="margin:-4px 0 10px;font-size:13px"><?php if ($month): ?><?= e(month_fr($month)) ?> · <a href="<?= e($qs(['m' => null])) ?>">Voir toutes les dates</a><?php else: ?>Toutes les dates (choisissez un mois pour filtrer).<?php endif; ?></p>
 <?php if ($env === 'benefice'): ?><div class="alert alert-warn"><?= icon('piggy') ?><span>Le Bénéfice ne reçoit que des dépôts automatiques.</span></div><?php endif; ?>
 <?php if ($ops): ?>
 <div class="ops"><?php foreach ($ops as $op) echo op_row($op); ?></div>

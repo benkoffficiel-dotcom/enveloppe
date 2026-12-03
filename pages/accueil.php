@@ -25,16 +25,18 @@ $envBal = array_map(fn($byCur) => in_view($byCur, $view, $user), $balances);
 $totalBal = array_sum($envBal);
 $rate = rate_for($uid, today());
 
-// Mois en cours
-$monthIn = in_view(sum_by_currency('entries', $uid, $activityId, $from, $to), $view, $user);
-$monthOut = in_view(sum_by_currency('expenses', $uid, $activityId, $from, $to), $view, $user);
+// Entrées / sorties : ce mois ou depuis le début
+$all = input('per') === 'tout';
+$monthIn = in_view(sum_by_currency('entries', $uid, $activityId, $all ? null : $from, $all ? null : $to), $view, $user);
+$monthOut = in_view(sum_by_currency('expenses', $uid, $activityId, $all ? null : $from, $all ? null : $to), $view, $user);
+$perLbl = $all ? 'depuis le début' : 'de ' . MONTHS_FR[(int) date('n')];
 $planned = movements_by_envelope($uid, $activityId, $from, $to, ['entree']);
 $spent = movements_by_envelope($uid, $activityId, $from, $to, ['depense', 'retrait_benefice']);
 
 $alerts = array_merge(computed_alerts($uid, $activityId), array_map(fn($a) => $a + ['stored' => true],
     all('SELECT level, message FROM alerts WHERE user_id = ? AND read_at IS NULL ORDER BY id DESC LIMIT 5', [$uid])));
 
-$qs = fn(array $p) => url('accueil', array_filter(['a' => $activityId, 'vue' => $view] + $p, fn($v) => $v !== null));
+$qs = fn(array $p) => url('accueil', array_filter(['a' => $activityId, 'vue' => $view, 'per' => $all ? 'tout' : null] + $p, fn($v) => $v !== null));
 ?>
 <div class="home-grid"><div class="home-main">
 <div class="filters">
@@ -46,9 +48,10 @@ $qs = fn(array $p) => url('accueil', array_filter(['a' => $activityId, 'vue' => 
   <small><?= $activityId ? e($acts[$activityId]['name']) : 'Total de toutes les enveloppes' ?> · <?= e($views[$view]) ?></small>
   <div class="big"><?= money($totalBal, $vc) ?></div>
   <div class="hero-row">
-    <div><small>Entrées de <?= e(MONTHS_FR[(int) date('n')]) ?></small><strong>+<?= money($monthIn, $vc) ?></strong></div>
-    <div><small>Sorties de <?= e(MONTHS_FR[(int) date('n')]) ?></small><strong>−<?= money($monthOut, $vc) ?></strong></div>
+    <div><small>Entrées <?= e($perLbl) ?></small><strong>+<?= money($monthIn, $vc) ?></strong></div>
+    <div><small>Sorties <?= e($perLbl) ?></small><strong>−<?= money($monthOut, $vc) ?></strong></div>
   </div>
+  <div class="hero-per"><a class="<?= $all ? '' : 'on' ?>" href="<?= e($qs(['per' => null])) ?>">Ce mois</a><a class="<?= $all ? 'on' : '' ?>" href="<?= e($qs(['per' => 'tout'])) ?>">Tout</a></div>
 </section>
 
 <?= action_grid(MAIN_ACTIONS, 'qa-grid qa-main') ?>

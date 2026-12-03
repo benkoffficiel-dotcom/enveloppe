@@ -158,7 +158,7 @@ foreach ($spendable as $k => $_) {
 $period = (string) input('per', 'mois');
 if (!isset(BUDGET_PERIODS[$period])) $period = 'mois';
 $refDate = $month === date('Y-m') ? today() : $from;
-[$pFrom, $pTo] = period_bounds($period, $refDate);
+[$pFrom, $pTo] = $period === 'tout' ? [first_activity_date($uid), today()] : period_bounds($period, $refDate);
 if ($period !== 'mois') $byEnv = budget_period($uid, $pFrom, $pTo);
 foreach ($period === 'mois' ? $overview : [] as $o) {
     $r = &$byEnv[$o['b']['envelope']][$o['s']['currency']];
@@ -179,9 +179,10 @@ const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en
 <p class="muted" style="margin:0 0 10px;font-size:14px"><b>1. Reçu</b> : chaque entrée est répartie dans les enveloppes. <b>2. Prévu</b> : ce que vous avez prévu de payer (salaires, parts, loyer, réparation…), l'argent est mis de côté. <b>3. Payé</b> : le jour où vous payez, la dépense réelle est enregistrée et la ligne passe à « Payé ». <b>Libre</b> = reçu moins prévu.</p>
 
 <div class="filters">
-  <?php foreach (BUDGET_PERIODS as $k => $lbl): ?><a class="pill <?= $period === $k ? 'on' : '' ?>" href="<?= e(url('engagements', ['m' => $month, 'per' => $k])) ?>"><?= e($k === 'mois' ? month_fr($month) : ($k === 'annee' ? 'Année ' . substr($refDate, 0, 4) : $lbl)) ?></a><?php endforeach; ?>
+  <?php foreach (BUDGET_PERIODS as $k => $lbl): ?><a class="pill <?= $period === $k ? 'on' : '' ?>" href="<?= e(url('engagements', array_filter(['m' => $month, 'per' => $k, 'env' => $filter ?: null]))) ?>"><?= e($k === 'mois' ? month_fr($month) : ($k === 'annee' ? 'Année ' . substr($refDate, 0, 4) : $lbl)) ?></a><?php endforeach; ?>
 </div>
-<?php if ($period !== 'mois'): ?><p class="muted" style="margin:-4px 0 8px;font-size:13px">Du <?= e(date_fr($pFrom)) ?> au <?= e(date_fr($pTo)) ?> : prévu selon le montant par jour, semaine, mois ou an de chaque ligne.</p><?php endif; ?>
+<?php if ($period === 'tout'): ?><p class="muted" style="margin:-4px 0 8px;font-size:13px">Depuis le début (<?= e(date_fr($pFrom)) ?>) jusqu'à aujourd'hui : tout ce qui a été reçu, prévu et payé.</p>
+<?php elseif ($period !== 'mois'): ?><p class="muted" style="margin:-4px 0 8px;font-size:13px">Du <?= e(date_fr($pFrom)) ?> au <?= e(date_fr($pTo)) ?> : prévu selon le montant par jour, semaine, mois ou an de chaque ligne.</p><?php endif; ?>
 <div class="card budget">
   <?php foreach ($byEnv as $k => $byCur): foreach ($byCur as $c => $v): if ($c === 'USD' && $v['alloc'] == 0 && $v['engaged'] == 0) continue;
     $free = $v['alloc'] - $v['engaged']; $base = max($v['alloc'], $v['engaged'], 0.01);
@@ -197,7 +198,6 @@ const BUDGET_STATUS = ['prevu' => ['Prévu', '#64748b'], 'partiel' => ['Payé en
   <?php endforeach; endforeach; ?>
 </div>
 
-<?php if ($period === 'mois'): ?>
 <h2 id="cercles">Qui prend quoi dans chaque enveloppe</h2>
 <?php
 $cerActs = array_filter($acts, fn($a) => empty($a['archived']));
@@ -210,8 +210,8 @@ if ($cer && !isset($cerActs[$cer])) $cer = null;
 ?>
 <?php if (count($cerActs) > 1): ?>
 <div class="filters">
-  <?php foreach ($cerActs as $id => $a): ?><a class="pill <?= $cer === (int) $id ? 'on' : '' ?>" href="<?= e(url('engagements', array_filter(['m' => $month, 'env' => $filter ?: null, 'cer' => $id]))) ?>#cercles"><?= e($a['name']) ?></a><?php endforeach; ?>
-  <a class="pill <?= $cer === null ? 'on' : '' ?>" href="<?= e(url('engagements', array_filter(['m' => $month, 'env' => $filter ?: null, 'cer' => '0']))) ?>#cercles">Toutes (en montant)</a>
+  <?php foreach ($cerActs as $id => $a): ?><a class="pill <?= $cer === (int) $id ? 'on' : '' ?>" href="<?= e(url('engagements', array_filter(['m' => $month, 'per' => $period, 'env' => $filter ?: null, 'cer' => $id]))) ?>#cercles"><?= e($a['name']) ?></a><?php endforeach; ?>
+  <a class="pill <?= $cer === null ? 'on' : '' ?>" href="<?= e(url('engagements', array_filter(['m' => $month, 'per' => $period, 'env' => $filter ?: null, 'cer' => '0'], fn($v) => $v !== null && $v !== ''))) ?>#cercles">Toutes (en montant)</a>
 </div>
 <?php endif; ?>
 <div class="donut-cards">
@@ -238,11 +238,10 @@ if ($cer && !isset($cerActs[$cer])) $cer = null;
   </div>
 <?php endforeach; endforeach; ?>
 </div>
-<?php endif; ?>
 
 <div class="filters">
-  <a class="pill <?= $filter === '' ? 'on' : '' ?>" href="<?= e(url('engagements', ['m' => $month])) ?>">Tout</a>
-  <?php foreach ($spendable as $k => $env): ?><a class="pill <?= $filter === $k ? 'on' : '' ?>" href="<?= e(url('engagements', ['m' => $month, 'env' => $k])) ?>"><?= e($env['label']) ?></a><?php endforeach; ?>
+  <a class="pill <?= $filter === '' ? 'on' : '' ?>" href="<?= e(url('engagements', ['m' => $month, 'per' => $period])) ?>">Toutes les enveloppes</a>
+  <?php foreach ($spendable as $k => $env): ?><a class="pill <?= $filter === $k ? 'on' : '' ?>" href="<?= e(url('engagements', ['m' => $month, 'per' => $period, 'env' => $k])) ?>"><?= e($env['label']) ?></a><?php endforeach; ?>
 </div>
 
 <?php $shown = array_filter($overview, fn($o) => ($filter === '' || $o['b']['envelope'] === $filter) && !($o['b']['share_mode'] === 'part_de' && line_root($o['b']))); ?>

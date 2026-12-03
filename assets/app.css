@@ -350,3 +350,6 @@ h2{margin:30px 4px 12px}
 .donut-box .rep-donut b{white-space:nowrap;overflow-wrap:normal}
 .donut-box.c-sm .rep-donut b{font-size:12px}
 .donut-box.c-xs .rep-donut b{font-size:10.5px}
+.hero-per{display:inline-flex;gap:4px;margin-top:12px;background:rgba(255,255,255,.16);border-radius:999px;padding:3px}
+.hero-per a{color:#fff;opacity:.8;font-size:13px;padding:4px 12px;border-radius:999px;text-decoration:none}
+.hero-per a.on{background:#fff;color:var(--primary,#4f46e5);opacity:1;font-weight:600}

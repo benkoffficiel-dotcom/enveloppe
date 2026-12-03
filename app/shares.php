@@ -20,7 +20,7 @@ const FIXED_MODES = ['jour' => 'par jour', 'semaine' => 'par semaine', 'mensuel'
 const PARENT_MODES = ['pourcentage', 'jour', 'semaine', 'mensuel', 'annuel', 'part_de'];
 /** Niveaux de sous-parts au plus (ex. part du propriétaire > Œuvre sociale > Famille). */
 const MAX_SUB_LEVELS = 3;
-const BUDGET_PERIODS = ['jour' => "Aujourd'hui", 'semaine' => 'Cette semaine', 'mois' => 'Mois', 'annee' => 'Année'];
+const BUDGET_PERIODS = ['tout' => 'Tout', 'jour' => "Aujourd'hui", 'semaine' => 'Cette semaine', 'mois' => 'Mois', 'annee' => 'Année'];
 
 /** Montant par jour d'une ligne à montant fixe, à une date donnée. */
 function line_per_day(array $b, string $date): float
@@ -57,6 +57,15 @@ function period_bounds(string $period, string $date): array
         'annee' => [date('Y-01-01', $t), date('Y-12-31', $t)],
         default => [date('Y-m-01', $t), date('Y-m-t', $t)],
     };
+}
+
+/** Première date connue du compte (entrée, dépense ou début d'une ligne), sinon aujourd'hui. */
+function first_activity_date(int $uid): string
+{
+    $d = scalar('SELECT MIN(d) FROM (SELECT MIN(op_date) d FROM entries WHERE user_id = ? AND cancelled_at IS NULL
+        UNION ALL SELECT MIN(op_date) FROM expenses WHERE user_id = ? AND cancelled_at IS NULL
+        UNION ALL SELECT MIN(share_since) FROM beneficiaries WHERE user_id = ? AND archived = 0) t', [$uid, $uid, $uid]);
+    return $d && $d < today() ? (string) $d : today();
 }
 
 function days_between(string $from, string $to): int
