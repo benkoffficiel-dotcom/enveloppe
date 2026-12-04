@@ -67,7 +67,7 @@ function xlsx_build(array $sheets): string
     $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
         . '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.##"/></numFmts>'
         . '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>'
-        . '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF4338CA"/></patternFill></fill></fills>'
+        . '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF047857"/></patternFill></fill></fills>'
         . '<borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs>'
         . '<cellXfs count="3"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>');
     $zip->close();
@@ -167,7 +167,7 @@ final class SimplePdf
     public function table(array $cols, array $rows, float $x = 40): void
     {
         $header = function () use ($cols, $x) {
-            $this->rect($x, $this->y - 6, array_sum(array_column($cols, 1)), 20, '0.263 0.22 0.792');
+            $this->rect($x, $this->y - 6, array_sum(array_column($cols, 1)), 20, '0.016 0.471 0.341');
             $cx = $x;
             foreach ($cols as [$title, $w, $al]) {
                 $this->text($al === 'R' ? $cx + $w - 4 : $cx + 4, $this->y, $title, 8.5, true, '1 1 1', $al);
