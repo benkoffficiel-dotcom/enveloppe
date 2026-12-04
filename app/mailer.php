@@ -116,7 +116,7 @@ function mail_layout(string $title, string $content): string
 {
     return '<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a">'
         . '<div style="max-width:600px;margin:0 auto;padding:24px">'
-        . '<div style="background:linear-gradient(135deg,#4338ca,#0ea5e9);color:#fff;border-radius:16px;padding:20px 24px">'
+        . '<div style="background:linear-gradient(135deg,#065f46,#0f766e);color:#fff;border-radius:16px;padding:20px 24px">'
         . '<div style="font-size:13px;opacity:.85">Mes enveloppes</div><div style="font-size:20px;font-weight:bold;margin-top:4px">' . e($title) . '</div></div>'
         . '<div style="background:#fff;border-radius:16px;padding:20px 24px;margin-top:12px">' . $content . '</div>'
         . '<p style="font-size:12px;color:#64748b;text-align:center;margin-top:16px">' . e((string) config('app_url')) . '</p>'

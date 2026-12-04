@@ -52,7 +52,7 @@ if (input('format') === 'xlsx') {
 // PDF
 $pdf = new SimplePdf();
 $pdf->addPage();
-$pdf->rect(0, $pdf->h - 90, $pdf->w, 90, '0.263 0.22 0.792');
+$pdf->rect(0, $pdf->h - 90, $pdf->w, 90, '0.024 0.373 0.275');
 $pdf->text(40, $pdf->h - 45, 'Mes enveloppes', 20, true, '1 1 1');
 $pdf->text(40, $pdf->h - 68, $per['label'] . ' · ' . $scope . ' · ' . $views[$view], 11, false, '0.88 0.9 1');
 $pdf->text($pdf->w - 40, $pdf->h - 68, 'Édité le ' . date('d/m/Y H:i'), 9, false, '0.88 0.9 1', 'R');

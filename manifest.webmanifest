@@ -9,8 +9,8 @@
   "display": "standalone",
   "orientation": "any",
   "prefer_related_applications": false,
-  "background_color": "#312e81",
-  "theme_color": "#3730a3",
+  "background_color": "#022c22",
+  "theme_color": "#065f46",
   "icons": [
     {"src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
     {"src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},

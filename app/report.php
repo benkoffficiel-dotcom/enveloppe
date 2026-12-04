@@ -80,7 +80,7 @@ function weekly_report_html(array $user): string
             $h .= '<p style="margin:6px 0;padding:8px 10px;border-left:4px solid ' . $color . ';background:#fff7ed">' . e($a['message']) . '</p>';
         }
     }
-    $h .= '<p style="margin-top:20px"><a href="' . e((string) config('app_url')) . '" style="background:#4338ca;color:#fff;padding:10px 16px;border-radius:10px;text-decoration:none">Ouvrir Mes enveloppes</a></p>';
+    $h .= '<p style="margin-top:20px"><a href="' . e((string) config('app_url')) . '" style="background:#047857;color:#fff;padding:10px 16px;border-radius:10px;text-decoration:none">Ouvrir Mes enveloppes</a></p>';
     return mail_layout('Rapport hebdomadaire', $h);
 }
 

@@ -1,5 +1,5 @@
 // Service worker : met en cache les fichiers statiques, pages toujours à jour depuis le réseau.
-const CACHE = 'enveloppes-v2';
+const CACHE = 'enveloppes-v3';
 const STATIC = ['assets/app.css', 'assets/app.js', 'assets/icons/icon-192.png', 'assets/icons/icon.svg', 'manifest.webmanifest', '?p=hors-ligne'];
 
 self.addEventListener('install', (e) => {
