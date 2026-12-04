@@ -55,6 +55,7 @@ $qs = fn(array $p) => url('accueil', array_filter(['a' => $activityId, 'vue' => 
 </section>
 
 <?= action_grid(MAIN_ACTIONS, 'qa-grid qa-main') ?>
+<?= install_card() ?>
 
 <?php $hasUsd = $view !== 'FC' || (bool) scalar("SELECT 1 FROM movements WHERE user_id = ? AND currency = 'USD' LIMIT 1", [$uid]); if ($hasUsd): ?>
 <div class="filters">

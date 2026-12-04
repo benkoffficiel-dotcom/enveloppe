@@ -42,6 +42,7 @@ if (is_post()) {
   </form>
   <p class="muted" style="font-size:13px;text-align:center;margin:14px 0 0">Un code de sécurité vous sera envoyé par e-mail.</p>
 </div>
+<?= install_card() ?>
 <div class="links">
   <a href="<?= e(url('mot-de-passe')) ?>">Mot de passe oublié ?</a>
   <?php if (config('allow_signup', true)): ?><br><br>Pas encore de compte ? <a href="<?= e(url('inscription')) ?>">Créer mon espace</a><?php endif; ?>

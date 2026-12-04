@@ -78,6 +78,15 @@ function render_page(string $title, string $body, array $opts = []): void
 }
 
 /** Grille d'actions façon application bancaire : [page, icône, libellé, couleur, paramètres]. */
+/** Carte « Installer l'application » ; le JS l'affiche seulement si l'app n'est pas déjà installée. $mode : always (menu Plus) ou auto (accueil, connexion). */
+function install_card(string $mode = 'auto'): string
+{
+    return '<div class="install-card" data-install="' . e($mode) . '" hidden><span class="tile">' . icon('download') . '</span>'
+        . '<div class="grow"><strong>Installer l\'application</strong><br><small data-install-txt>Ajoutez Mes enveloppes à l\'écran d\'accueil : elle s\'ouvrira comme une vraie application.</small></div>'
+        . '<button type="button" class="btn btn-primary btn-sm" data-install-btn hidden>Installer</button>'
+        . ($mode === 'auto' ? '<button type="button" class="install-x" data-install-close aria-label="Fermer">×</button>' : '') . '</div>';
+}
+
 function action_grid(array $items, string $class = 'qa-grid'): string
 {
     $h = '<nav class="' . $class . '">';

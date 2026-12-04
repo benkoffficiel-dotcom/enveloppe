@@ -6,6 +6,7 @@ $nav = 'plus';
   <span class="tile" style="background:linear-gradient(135deg,#4338ca,#0ea5e9)"><?= icon('users') ?></span>
   <div><strong><?= e($user['name']) ?></strong><br><small><?= e($user['email']) ?></small></div>
 </div>
+<?= install_card('always') ?>
 <?php $groups = [
     'Mon argent' => [['comptes', 'bank', 'Mes comptes', '#0369a1'], ['mouvement', 'cash', 'Déplacer', '#14b8a6'], ['operations', 'swap', 'Transferts', '#8b5cf6', ['t' => 'transfert']], ['operations', 'list', 'Opérations', '#475569']],
     'Budget et équipe' => [['engagements', 'pie', 'Budget du mois', '#6366f1'], ['engagements', 'users', 'Équipe', '#0ea5e9', [], 'equipe'], ['conseiller', 'sparkle', 'Conseiller', '#f59e0b'], ['entree', 'in', 'Encaisser', '#10b981']],
