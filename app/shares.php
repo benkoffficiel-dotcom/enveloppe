@@ -289,6 +289,9 @@ function share_for_month(int $uid, array $b, string $month): array
         if ($r['pct'] !== null) $r['pct'] *= $k;
     }
     $r['paid'] = beneficiary_paid($uid, (int) $b['id'], $r['currency'], $month . '-01', date('Y-m-t', strtotime($month . '-01')));
+    // Part en % : on ne doit que ce qui est déjà entré (l'estimation du mois entier reste une indication).
+    $r['by_pct'] = $chain && $chain[0]['share_mode'] === 'pourcentage';
+    $r['base'] = $r['by_pct'] ? $r['earned'] : $r['due'];
     return $r;
 }
 
@@ -370,7 +373,7 @@ function share_arrears(int $uid, array $b, string $beforeMonth): float
     $m = substr($b['share_since'], 0, 7);
     for ($i = 0; $m < $beforeMonth && $i < 36; $i++) {
         $s = share_for_month($uid, $b, $m);
-        $total += $s['due'] - $s['paid'];
+        $total += $s['base'] - $s['paid'];
         $m = date('Y-m', strtotime($m . '-01 +1 month'));
     }
     return $total;
@@ -387,7 +390,7 @@ function shares_overview(int $uid, string $month): array
         } else {
             $s = share_for_month($uid, $b, $month);
             $s['arrears'] = share_arrears($uid, $b, $month);
-            $s['remaining'] = $s['due'] + $s['arrears'] - $s['paid'];
+            $s['remaining'] = $s['base'] + $s['arrears'] - $s['paid'];
         }
         $s['status'] = $s['remaining'] <= 0.004 ? 'paye' : ($s['paid'] > 0.004 ? 'partiel' : 'prevu');
         if (children_pct($b) >= 99.995 && $s['paid'] <= 0.004) $s['status'] = 'reparti';   // tout est prélevé par ses sous-parts
@@ -494,7 +497,7 @@ function envelope_split(int $uid, string $env, string $cur, string $month, array
             $pct = $amount / $expected * 100;
         }
         if ($pct <= 0.004) continue;
-        $parts[] = ['label' => $b['name'], 'pct' => $pct, 'note' => money($amount, $cur) . ' ce mois' . (line_children($b) ? ' · subdivisé' : ''), 'href' => url('engagements', ['modifier' => $b['id']]) . '#form'];
+        $parts[] = ['label' => $b['name'], 'pct' => $pct, 'note' => 'environ ' . money($amount, $cur) . ' sur le mois' . (line_children($b) ? ' · subdivisé' : ''), 'href' => url('engagements', ['modifier' => $b['id']]) . '#form'];
     }
     usort($parts, fn($x, $y) => $y['pct'] <=> $x['pct']);
     return [$parts, $expected];
