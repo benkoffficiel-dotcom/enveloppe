@@ -119,6 +119,45 @@
     f.addEventListener('submit', function (e) { if (!window.confirm(f.dataset.confirm)) e.preventDefault(); });
   });
 
+  // Installer l'application (PWA)
+  var cards = document.querySelectorAll('[data-install]');
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  var ua = navigator.userAgent;
+  var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var closed = false;
+  try { closed = localStorage.getItem('install-ferme') === '1'; } catch (e) {}
+  var deferred = null;
+  var show = function (card, txt, withBtn) {
+    if (card.dataset.install === 'auto' && closed) return;
+    if (txt) card.querySelector('[data-install-txt]').innerHTML = txt;
+    card.querySelector('[data-install-btn]').hidden = !withBtn;
+    card.hidden = false;
+  };
+  if (!standalone) {
+    cards.forEach(function (card) {
+      if (ios) {
+        show(card, /CriOS|FxiOS|EdgiOS/.test(ua)
+          ? 'Sur iPhone, ouvrez cette page dans <b>Safari</b>, touchez <b>Partager</b> (carré avec une flèche) puis <b>« Sur l\'écran d\'accueil »</b>.'
+          : 'Sur iPhone : touchez <b>Partager</b> (carré avec une flèche, en bas) puis <b>« Sur l\'écran d\'accueil »</b> et <b>Ajouter</b>.', false);
+      } else if (card.dataset.install === 'always') {
+        show(card, 'Dans le menu du navigateur <b>⋮</b>, choisissez <b>« Installer l\'application »</b> ou <b>« Ajouter à l\'écran d\'accueil »</b>.', false);
+      }
+      var x = card.querySelector('[data-install-close]');
+      if (x) x.addEventListener('click', function () { card.hidden = true; try { localStorage.setItem('install-ferme', '1'); } catch (e) {} });
+      card.querySelector('[data-install-btn]').addEventListener('click', function () {
+        if (!deferred) return;
+        deferred.prompt();
+        deferred.userChoice.then(function () { deferred = null; cards.forEach(function (c) { c.hidden = true; }); });
+      });
+    });
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferred = e;
+      cards.forEach(function (card) { show(card, 'Ajoutez Mes enveloppes à l\'écran d\'accueil : elle s\'ouvrira comme une vraie application.', true); });
+    });
+    window.addEventListener('appinstalled', function () { cards.forEach(function (c) { c.hidden = true; }); });
+  }
+
   // Service worker (PWA)
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
