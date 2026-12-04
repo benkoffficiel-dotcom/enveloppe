@@ -285,7 +285,7 @@ foreach ($groups as $gTitle => $gItems): if (!$gItems) continue; ?>
     <div class="stat"><small>Déjà payé</small><strong><?= money($s['paid'], $c) ?></strong></div>
   </div>
   <p class="muted" style="font-size:13px;margin:10px 0 0"><?php $eq = line_equivalents($b, $s); ?><?= !isset(FIXED_MODES[$b['share_mode']]) ? 'Environ' : 'Soit' ?> <b><?= money($eq[0], $c) ?></b> par jour · <b><?= money($eq[1], $c) ?></b> par semaine · <b><?= money($eq[2], $c) ?></b> par mois · <b><?= money($eq[3], $c) ?></b> par an</p>
-  <?php if (!empty($s['by_pct']) && $month === date('Y-m')): ?><p class="muted" style="font-size:13px;margin:6px 0 0">L'estimation suppose que les entrées continuent au même rythme jusqu'à la fin du mois. Vous ne devez que l'<b>acquis à ce jour</b> : <?= e(pct_txt((float) $s['pct'])) ?> de ce qui est vraiment entré.</p><?php endif; ?>
+  <?php if (!empty($s['by_pct']) && $month === date('Y-m')): ?><p class="muted" style="font-size:13px;margin:6px 0 0">L'estimation suppose que les entrées continuent au même rythme jusqu'à la fin du mois. Vous ne devez que l'<b>acquis à ce jour</b>, calculé sur ce qui est vraiment entré<?= line_children($b) ? ', après les sous-parts' : '' ?>.</p><?php endif; ?>
   <?php endif; ?>
   <?php if (isset(FIXED_MODES[$b['share_mode']])): ?>
     <p class="muted" style="font-size:13px;margin:10px 0 0"><?= $s['pct'] !== null ? 'Équivaut à environ <b>' . e(number_format($s['pct'], 1, ',', ' ')) . ' %</b> de « ' . e($envInfo['label']) . ' »' . (line_activities($b) ? (count(line_activities($b)) > 1 ? ' de ces activités' : ' de cette activité') : '') . ' (d\'après les entrées du mois).' : "Pas encore d'entrées ce mois pour calculer le pourcentage équivalent." ?></p>
