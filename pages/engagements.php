@@ -134,7 +134,7 @@ function render_split(array $b, array $ovById, string $month, int $depth = 0): s
         $sk = $o['s'] ?? null;
         $sub = render_split($k, $ovById, $month, $depth + 1);
         $row = '<span class="dot" style="background:' . $palette[$i % count($palette)] . '"></span><span class="grow"><b>' . e($k['name']) . '</b> <small class="muted">' . e((string) ((float) $k['share_value'] + 0)) . ' %</small>'
-            . ($sk ? '<br><small class="muted">' . money($sk['due'], $sk['currency']) . ' ce mois' . ($sk['status'] === 'reparti' ? ' · réparti' : ' · reste ' . money(max(0, $sk['remaining']), $sk['currency'])) . '</small>' : '') . '</span>';
+            . ($sk ? '<br><small class="muted">' . money($sk['base'] ?? $sk['due'], $sk['currency']) . (!empty($sk['by_pct']) ? ' à ce jour' : ' ce mois') . ($sk['status'] === 'reparti' ? ' · réparti' : ' · reste ' . money(max(0, $sk['remaining']), $sk['currency'])) . '</small>' : '') . '</span>';
         $acts = '<a class="btn btn-ghost btn-xs" href="' . e(url('engagements', ['modifier' => $k['id']])) . '#form" aria-label="Modifier">' . icon('edit') . '</a>';
         if ($sk && $sk['remaining'] > 0.004 && $sk['status'] !== 'reparti') $acts .= '<a class="btn btn-primary btn-xs" href="' . e(pay_url($k, $sk, $month)) . '">Payer</a>';
         $more = $sub . (line_depth($k) < MAX_SUB_LEVELS ? '<a class="btn btn-ghost btn-xs" href="' . e(url('engagements', ['type' => 'depense', 'share_mode' => 'part_de', 'parent_id' => $k['id']])) . '#form">' . icon('plus') . 'Subdiviser « ' . e($k['name']) . ' »</a>' : '');
@@ -162,7 +162,7 @@ $refDate = $month === date('Y-m') ? today() : $from;
 if ($period !== 'mois') $byEnv = budget_period($uid, $pFrom, $pTo);
 foreach ($period === 'mois' ? $overview : [] as $o) {
     $r = &$byEnv[$o['b']['envelope']][$o['s']['currency']];
-    $r['engaged'] += $o['s']['due'] + max(0, $o['s']['arrears']);
+    $r['engaged'] += ($o['s']['base'] ?? $o['s']['due']) + max(0, $o['s']['arrears']);
     $r['paid'] += $o['s']['paid'];
     $r['left'] += max(0, $o['s']['remaining']);
     unset($r);
@@ -280,18 +280,19 @@ foreach ($groups as $gTitle => $gItems): if (!$gItems) continue; ?>
   <?php else: ?>
   <div class="stats">
     <div class="stat"><small>Par jour</small><strong><?= money($s['per_day'], $c) ?></strong></div>
-    <div class="stat"><small><?= !isset(FIXED_MODES[$b['share_mode']]) ? 'Prévu sur le mois' : 'Par mois' ?></small><strong><?= money($s['due'], $c) ?></strong></div>
+    <div class="stat"><small><?= !isset(FIXED_MODES[$b['share_mode']]) ? 'Estimation du mois' : 'Par mois' ?></small><strong><?= money($s['due'], $c) ?></strong></div>
     <div class="stat"><small>Acquis à ce jour</small><strong><?= money($s['earned'], $c) ?></strong></div>
     <div class="stat"><small>Déjà payé</small><strong><?= money($s['paid'], $c) ?></strong></div>
   </div>
   <p class="muted" style="font-size:13px;margin:10px 0 0"><?php $eq = line_equivalents($b, $s); ?><?= !isset(FIXED_MODES[$b['share_mode']]) ? 'Environ' : 'Soit' ?> <b><?= money($eq[0], $c) ?></b> par jour · <b><?= money($eq[1], $c) ?></b> par semaine · <b><?= money($eq[2], $c) ?></b> par mois · <b><?= money($eq[3], $c) ?></b> par an</p>
+  <?php if (!empty($s['by_pct']) && $month === date('Y-m')): ?><p class="muted" style="font-size:13px;margin:6px 0 0">L'estimation suppose que les entrées continuent au même rythme jusqu'à la fin du mois. Vous ne devez que l'<b>acquis à ce jour</b> : <?= e(pct_txt((float) $s['pct'])) ?> de ce qui est vraiment entré.</p><?php endif; ?>
   <?php endif; ?>
   <?php if (isset(FIXED_MODES[$b['share_mode']])): ?>
     <p class="muted" style="font-size:13px;margin:10px 0 0"><?= $s['pct'] !== null ? 'Équivaut à environ <b>' . e(number_format($s['pct'], 1, ',', ' ')) . ' %</b> de « ' . e($envInfo['label']) . ' »' . (line_activities($b) ? (count(line_activities($b)) > 1 ? ' de ces activités' : ' de cette activité') : '') . ' (d\'après les entrées du mois).' : "Pas encore d'entrées ce mois pour calculer le pourcentage équivalent." ?></p>
   <?php endif; ?>
   <?php if (!$once && abs($s['arrears']) > 0.004): ?><p class="muted" style="font-size:13px;margin:6px 0 0">Reste des mois précédents : <b><?= money($s['arrears'], $c) ?></b></p><?php endif; ?>
   <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;gap:10px">
-    <div><small class="muted"><?= $once ? 'Reste à payer' : 'Reste à payer fin ' . e(MONTHS_FR[(int) substr($month, 5)]) ?></small><div style="font-size:20px;font-weight:750"><?= money(max(0, $s['remaining']), $c) ?></div></div>
+    <div><small class="muted"><?= $once ? 'Reste à payer' : (!empty($s['by_pct']) ? ($month === date('Y-m') ? 'À payer à ce jour' : 'Reste à payer') : 'Reste à payer fin ' . e(MONTHS_FR[(int) substr($month, 5)])) ?></small><div style="font-size:20px;font-weight:750"><?= money(max(0, $s['remaining']), $c) ?></div></div>
     <?php if ($s['remaining'] > 0.004):
       $amt = $c === 'USD' ? number_format(ceil($s['remaining'] * 100) / 100, 2, ',', '') : (string) ceil($s['remaining']); ?>
     <a class="btn btn-primary" href="<?= e(url('depense', array_filter(['envelope' => $b['envelope'], 'beneficiary_id' => $b['id'], 'activity_id' => count(line_activities($b) ?? []) === 1 ? line_activities($b)[0] : null,
