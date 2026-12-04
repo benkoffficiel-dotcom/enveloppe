@@ -142,6 +142,66 @@ function render_split(array $b, array $ovById, string $month, int $depth = 0): s
     }
     return $h . '</ul></div>';
 }
+/**
+ * Carte compacte d'une ligne subdivisée : sa part totale, puis une ligne par prélèvement (dîme, œuvre sociale et sa répartition…)
+ * et ce que la personne garde, chacun avec son montant et son bouton « Payer ».
+ */
+function render_tree(array $b, array $ovById, string $month): string
+{
+    $palette = ['#6366f1', '#f59e0b', '#10b981', '#ec4899', '#0ea5e9', '#8b5cf6', '#ef4444', '#14b8a6'];
+    $s = $ovById[(int) $b['id']]['s'];
+    $c = $s['currency'];
+    $keepPct = max(0.0, 100 - children_pct($b));
+    $gross = $keepPct > 0.004 ? $s['base'] / ($keepPct / 100) : 0.0;
+    $rows = [];
+    $sorted = function (array $line): array { $k = array_values(line_children($line)); usort($k, fn($x, $y) => (float) $y['share_value'] <=> (float) $x['share_value']); return $k; };
+    if ($gross <= 0) {   // tout est réparti : la part totale est la somme des prélèvements directs
+        foreach (line_children($b) as $k) {
+            $sk = $ovById[(int) $k['id']]['s'] ?? null;
+            $kk = max(0.0, 100 - children_pct($k));
+            if ($sk) $gross += $kk > 0.004 ? $sk['base'] / ($kk / 100) : 0;
+        }
+    }
+    // De haut en bas : chaque prélèvement vaut son % de la part de la ligne au-dessus.
+    $walk = function (array $line, float $lineGross, int $depth, ?string $color) use (&$walk, &$rows, $palette, $sorted) {
+        foreach ($sorted($line) as $i => $k) {
+            $g = $lineGross * (float) $k['share_value'] / 100;
+            $col = $depth === 0 ? $palette[$i % count($palette)] : $color;
+            $rows[] = [$k, $depth, $col, $g];
+            $walk($k, $g, $depth + 1, $col);
+        }
+    };
+    $walk($b, $gross, 0, null);
+    $segs = []; $at = 0.0;
+    foreach ($sorted($b) as $i => $k) { $w = (float) $k['share_value']; $segs[] = $palette[$i % count($palette)] . ' ' . round($at, 2) . '% ' . round($at + $w, 2) . '%'; $at += $w; }
+    if ($at < 99.995) $segs[] = 'var(--primary) ' . round($at, 2) . '% 100%';
+    $label = !empty($s['by_pct']) ? ($month === date('Y-m') ? 'Sa part à ce jour' : 'Sa part du mois') : 'Sa part du mois';
+    $h = '<div class="tree-head"><div class="rep-donut" style="background:conic-gradient(' . implode(',', $segs) . ')"><span><b>' . e(pct_txt($keepPct)) . '</b><small>gardé</small></span></div>'
+        . '<div><small class="muted">' . e($label) . '</small><div class="tree-total">' . money($gross, $c) . '</div>'
+        . (!empty($s['by_pct']) && $month === date('Y-m') && $s['due'] > 0 ? '<small class="muted">Estimation du mois : environ ' . money($keepPct > 0.004 ? $s['due'] / ($keepPct / 100) : 0, $c) . '</small>' : '') . '</div></div>';
+    $row = function (array $line, array $sl, int $depth, string $color, string $name, float $pct, float $amt) use ($month): string {
+        $isKeep = $color === 'var(--primary)';
+        $split = $sl['status'] === 'reparti';
+        $acts = '';
+        if (!$isKeep) $acts .= '<a class="btn btn-ghost btn-xs" href="' . e(url('engagements', ['modifier' => $line['id']])) . '#form" aria-label="Modifier « ' . e($line['name']) . ' »">' . icon('edit') . '</a>';
+        if ($sl['remaining'] > 0.004 && $sl['status'] !== 'reparti') $acts .= '<a class="btn btn-primary btn-xs" href="' . e(pay_url($line, $sl, $month)) . '">Payer</a>';
+        elseif ($sl['status'] === 'paye') $acts .= '<span class="chip" style="--c:#10b981">Payé</span>';
+        $sub = $split ? '<small class="muted">réparti ci-dessous</small>'
+            : (line_children($line) && !$isKeep ? '<small class="muted">dont ' . money($sl['base'], $sl['currency']) . ' pour la ligne</small>'
+            : ($sl['paid'] > 0.004 && $sl['remaining'] > 0.004 ? '<small class="muted">payé ' . money($sl['paid'], $sl['currency']) . ' · reste ' . money($sl['remaining'], $sl['currency']) . '</small>' : ''));
+        return '<li class="tree-row d' . $depth . ($isKeep ? ' keep' : '') . '"><span class="dot" style="background:' . e($color) . '"></span>'
+            . '<span class="grow"><b>' . e($name) . '</b> <small class="muted">' . e(pct_txt($pct)) . '</small>' . ($sub ? '<br>' . $sub : '') . '</span>'
+            . '<span class="tree-amt">' . money($amt, $sl['currency']) . '</span><span class="rep-acts">' . $acts . '</span></li>';
+    };
+    $h .= '<ul class="tree">';
+    if ($keepPct > 0.004) $h .= $row($b, $s, 0, 'var(--primary)', 'Garde pour ' . ($b['first_name'] ?: $b['name']), $keepPct, $s['base']);
+    foreach ($rows as [$k, $depth, $col, $g]) {
+        $sk = $ovById[(int) $k['id']]['s'] ?? null;
+        if (!$sk) continue;
+        $h .= $row($k, $sk, $depth, $col, $k['name'], (float) $k['share_value'], $g);
+    }
+    return $h . '</ul><p class="muted" style="font-size:12px;margin:8px 0 0">Les % des lignes décalées sont pris dans la ligne au-dessus. Chaque montant se paie séparément.</p>';
+}
 $filter = (string) input('env', '');
 if ($filter !== '' && !isset($spendable[$filter])) $filter = '';
 $editId = int_input('modifier');
@@ -253,7 +313,8 @@ if ($cer && !isset($cerActs[$cer])) $cer = null;
   <a class="btn btn-primary btn-sm" href="<?= e(url('engagements', ['type' => 'personne'])) ?>#form"><?= icon('users') ?>Ajouter une personne</a>
   <a class="btn btn-ghost btn-sm" href="<?= e(url('engagements', ['type' => 'depense'])) ?>#form"><?= icon('plus') ?>Autre dépense prévue</a>
 </div>
-<?php $groups = ['Équipe : paie de chacun' => array_filter($shown, fn($o) => is_person_line($o['b'])),
+<?php usort($shown, fn($x, $y) => [(bool) line_children($y['b']), $y['s']['base'] ?? $y['s']['due']] <=> [(bool) line_children($x['b']), $x['s']['base'] ?? $x['s']['due']]);
+$groups = ['Équipe : paie de chacun' => array_filter($shown, fn($o) => is_person_line($o['b'])),
     'Autres dépenses prévues' => array_filter($shown, fn($o) => !is_person_line($o['b']))];
 foreach ($groups as $gTitle => $gItems): if (!$gItems) continue; ?>
 <h2 id="<?= str_starts_with($gTitle, 'Équipe') ? 'equipe' : 'autres' ?>"><?= e($gTitle) ?></h2>
@@ -268,7 +329,9 @@ foreach ($groups as $gTitle => $gItems): if (!$gItems) continue; ?>
     <a class="btn btn-ghost btn-sm" href="<?= e(url('engagements', ['modifier' => $b['id']])) ?>#form" aria-label="Modifier"><?= icon('edit') ?></a>
   </div>
   <div class="alert" style="background:var(--bg);color:var(--ink);margin-bottom:10px"><?= icon('wallet') ?><span>À prendre dans <b><?= e($envInfo['label']) ?></b><?= line_activities($b) ? ' de ' . e(line_activity_names($b, $acts)) : '' ?>, depuis <b><?= e($allAccounts[$b['account_id']]['name'] ?? 'le compte de votre choix') ?></b>.</span></div>
-  <?php if ($split): ?>
+  <?php if (!$once && line_children($b)): ?>
+  <?= render_tree($b, $ovById, $month) ?>
+  <?php elseif ($split): ?>
   <p class="muted" style="font-size:14px;margin:4px 0 0">Toute cette part est répartie entre <?= e(implode(', ', array_column(line_children($b), 'name'))) ?> : chaque ligne se paie séparément, juste en dessous.</p>
   <?php else: ?>
   <?php if ($once): ?>
@@ -300,7 +363,7 @@ foreach ($groups as $gTitle => $gItems): if (!$gItems) continue; ?>
     <?php endif; ?>
   </div>
   <?php endif; ?>
-  <?= render_split($b, $ovById, $month) ?>
+  <?= ($once || !line_children($b)) ? render_split($b, $ovById, $month) : '' ?>
   <?php if (in_array($b['share_mode'], PARENT_MODES, true) && line_depth($b) < MAX_SUB_LEVELS): ?>
   <a class="btn btn-ghost btn-sm btn-block" style="margin-top:10px" href="<?= e(url('engagements', ['type' => 'depense', 'share_mode' => 'part_de', 'parent_id' => $b['id']])) ?>#form"><?= icon('pie') ?><?= line_children($b) ? 'Ajouter une subdivision' : 'Subdiviser cette part (dîme, dons…)' ?></a>
   <?php endif; ?>

@@ -368,3 +368,17 @@ h2{margin:30px 4px 12px}
 @media (prefers-color-scheme:dark){.pill.on,.bubble.me{color:#022c22}}
 .env .pct,.chip{color:color-mix(in srgb,var(--c) 62%,#000)}
 @media (prefers-color-scheme:dark){.env .pct,.chip{color:color-mix(in srgb,var(--c) 70%,#fff)}}
+/* Carte d'une part subdivisée : tout sur la même carte */
+.tree-head{display:flex;align-items:center;gap:14px;margin:4px 0 10px}
+.tree-total{font-size:24px;font-weight:750;line-height:1.2}
+.tree{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.tree-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.tree-row:last-child{border-bottom:0}
+.tree-row .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.tree-row .grow{flex:1;min-width:0;font-size:14px;line-height:1.3}
+.tree-row.d1{padding-left:18px}.tree-row.d2{padding-left:36px}
+.tree-row.d1 .grow,.tree-row.d2 .grow{font-size:13px}
+.tree-row.d1 .dot,.tree-row.d2 .dot{width:7px;height:7px;opacity:.75}
+.tree-row.keep{background:color-mix(in srgb,var(--primary) 7%,transparent);border-radius:10px;padding-left:8px;padding-right:6px;border-bottom-color:transparent}
+.tree-amt{font-weight:700;font-size:14px;white-space:nowrap}
+@media (max-width:380px){.tree-row{flex-wrap:wrap}.tree-row .grow{flex-basis:calc(100% - 20px)}.tree-amt{margin-left:20px;flex:1}}
