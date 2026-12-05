@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-function http_get_json(string $url, array $headers, int $timeout = 30): array
+function http_get_json(string $url, array $headers, int $timeout = 20): array
 {
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
@@ -53,7 +53,6 @@ function normalize_currency(?string $c, string $default): string
 function run_connector(array $activity, ?callable $fetch = null): array
 {
     $uid = (int) $activity['user_id'];
-    register_shutdown_function(fn() => bump_data_rev($uid));
     $result = ['ok' => false, 'new' => 0, 'updated' => 0, 'skipped' => 0, 'message' => ''];
     try {
         if (!$activity['connector_url'] || !preg_match('#^https?://#i', $activity['connector_url'])) {
@@ -108,9 +107,40 @@ function run_connector(array $activity, ?callable $fetch = null): array
     } catch (Throwable $e) {
         $result['message'] = 'Échec : ' . $e->getMessage();
         q('UPDATE activities SET connector_last_run = NOW(), connector_last_status = ? WHERE id = ?', [mb_substr($result['message'], 0, 500), $activity['id']]);
-        add_alert($uid, 'Import « ' . $activity['name'] . ' » : ' . $result['message']);
+        // Une seule alerte tant que l'échec dure (l'import tourne souvent).
+        if (!str_starts_with((string) ($activity['connector_last_status'] ?? ''), 'Échec')) {
+            add_alert($uid, 'Import « ' . $activity['name'] . ' » : ' . $result['message']);
+        }
     }
-    insert('import_runs', ['activity_id' => $activity['id'], 'ok' => $result['ok'] ? 1 : 0, 'n_new' => $result['new'],
+    if ($result['new'] || $result['updated']) {
+        bump_data_rev($uid); // les écrans ouverts se mettent à jour
+    }
+    if ($result['new'] || $result['updated'] || !$result['ok']) insert('import_runs', ['activity_id' => $activity['id'], 'ok' => $result['ok'] ? 1 : 0, 'n_new' => $result['new'],
         'n_updated' => $result['updated'], 'n_skipped' => $result['skipped'], 'message' => mb_substr($result['message'], 0, 500)]);
     return $result;
+}
+
+/**
+ * Import en direct : appelé quand l'app est ouverte (point d'état interrogé toutes les 15 s).
+ * Chaque connecteur de l'utilisateur est relu au plus une fois par minute, sans file d'attente.
+ */
+function sync_connectors(int $uid, int $minAgeSeconds = 60): void
+{
+    $acts = all("SELECT * FROM activities WHERE user_id = ? AND archived = 0 AND connector_url IS NOT NULL AND connector_url <> ''
+        AND (connector_last_run IS NULL OR connector_last_run < NOW() - INTERVAL ? SECOND)", [$uid, $minAgeSeconds]);
+    foreach ($acts as $a) {
+        $lock = 'enveloppes_import_' . (int) $a['id'];
+        if ((int) scalar('SELECT GET_LOCK(?, 0)', [$lock]) !== 1) {
+            continue; // un autre écran importe déjà
+        }
+        try {
+            // Relire après le verrou : un autre écran vient peut-être de le faire.
+            $fresh = one('SELECT * FROM activities WHERE id = ? AND (connector_last_run IS NULL OR connector_last_run < NOW() - INTERVAL ? SECOND)', [$a['id'], $minAgeSeconds]);
+            if ($fresh) {
+                run_connector($fresh);
+            }
+        } finally {
+            q('SELECT RELEASE_LOCK(?)', [$lock]);
+        }
+    }
 }

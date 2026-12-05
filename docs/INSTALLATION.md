@@ -60,7 +60,7 @@ hPanel > **Avancé** > **Tâches Cron** : ajoutez une tâche **toutes les heures
 ```
 
 (Le chemin exact du dossier est affiché en haut du Gestionnaire de fichiers.)
-La tâche importe les connecteurs une fois par jour à partir de 6 h (heure de Kinshasa) et envoie à chacun son rapport le jour et à l'heure choisis.
+La tâche relit les connecteurs (Suivi Motos…) à chaque passage, et l'app les relit aussi en direct (au plus une fois par minute) tant qu'elle est ouverte. Elle envoie aussi à chacun son rapport le jour et à l'heure choisis.
 Le journal est dans `storage/logs/cron.log`.
 
 Si la tâche PHP n'est pas possible, utilisez une tâche « URL » :
