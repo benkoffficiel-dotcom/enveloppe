@@ -50,7 +50,7 @@ function normalize_currency(?string $c, string $default): string
  * Une ligne déjà importée et corrigée à la source est mise à jour, avec trace au journal.
  * Les dimanches (entretien des motos) sont ignorés si l'option est active.
  */
-function run_connector(array $activity, ?callable $fetch = null): array
+function run_connector(array $activity, ?callable $fetch = null, int $timeout = 30): array
 {
     $uid = (int) $activity['user_id'];
     $result = ['ok' => false, 'new' => 0, 'updated' => 0, 'skipped' => 0, 'message' => ''];
@@ -64,7 +64,7 @@ function run_connector(array $activity, ?callable $fetch = null): array
             : ($activity['connector_since'] ?: date('Y-m-d', strtotime('-30 days')));
         $url = $activity['connector_url'] . (str_contains($activity['connector_url'], '?') ? '&' : '?') . 'depuis=' . $since;
         $headers = ['X-Cle: ' . $activity['connector_key']];
-        $json = $fetch ? $fetch($url, $headers) : http_get_json($url, $headers);
+        $json = $fetch ? $fetch($url, $headers) : http_get_json($url, $headers, $timeout);
         $lines = $json['lignes'] ?? null;
         if (!is_array($lines)) {
             throw new RuntimeException('Champ « lignes » manquant dans la réponse.');
@@ -112,4 +112,18 @@ function run_connector(array $activity, ?callable $fetch = null): array
     insert('import_runs', ['activity_id' => $activity['id'], 'ok' => $result['ok'] ? 1 : 0, 'n_new' => $result['new'],
         'n_updated' => $result['updated'], 'n_skipped' => $result['skipped'], 'message' => mb_substr($result['message'], 0, 500)]);
     return $result;
+}
+
+/**
+ * Rapport en temps réel : relance l'import des connecteurs de l'utilisateur
+ * dès qu'il ouvre un écran de soldes, si le dernier passage date de plus de $maxAge secondes.
+ * Délai court pour ne pas bloquer la page si l'application source ne répond pas.
+ */
+function refresh_connectors(int $uid, int $maxAge = 120): void
+{
+    $acts = all("SELECT * FROM activities WHERE user_id = ? AND archived = 0 AND connector_url IS NOT NULL AND connector_url <> ''
+        AND (connector_last_run IS NULL OR connector_last_run < NOW() - INTERVAL ? SECOND)", [$uid, $maxAge]);
+    foreach ($acts as $a) {
+        run_connector($a, null, 8);
+    }
 }

@@ -36,6 +36,10 @@ if (!is_file($file)) {
 if (!in_array($page, $public, true) && $page !== 'introuvable') {
     $user = require_user();
     $uid = (int) $user['id'];
+    // Rapport en temps réel : soldes à jour avec les applications connectées (Suivi Motos…).
+    if (!is_post() && in_array($page, ['accueil', 'rapports', 'operations'], true)) {
+        refresh_connectors($uid);
+    }
 }
 if (is_post()) {
     check_csrf();

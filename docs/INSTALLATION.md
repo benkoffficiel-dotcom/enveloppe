@@ -51,16 +51,16 @@ Deux possibilités. La première est la plus simple.
    `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `FTP_SERVER_DIR` (par exemple `/domains/mumbongo.com/public_html/enveloppes/`).
 3. Chaque push sur `main` déploie automatiquement.
 
-## 6. La tâche planifiée (import quotidien + rapport hebdomadaire)
+## 6. La tâche planifiée (imports + rapport hebdomadaire)
 
-hPanel > **Avancé** > **Tâches Cron** : ajoutez une tâche **toutes les heures** (`0 * * * *`), type *PHP* :
+hPanel > **Avancé** > **Tâches Cron** : ajoutez une tâche **toutes les 15 minutes** (`*/15 * * * *`), type *PHP* :
 
 ```
 /usr/bin/php /home/<votre-utilisateur>/domains/mumbongo.com/public_html/enveloppes/cron/run.php
 ```
 
 (Le chemin exact du dossier est affiché en haut du Gestionnaire de fichiers.)
-La tâche importe les connecteurs une fois par jour à partir de 6 h (heure de Kinshasa) et envoie à chacun son rapport le jour et à l'heure choisis.
+La tâche relit les connecteurs à chaque passage et envoie à chacun son rapport le jour et à l'heure choisis. En plus, l'accueil et les rapports relisent les connecteurs dès qu'on les ouvre (temps réel).
 Le journal est dans `storage/logs/cron.log`.
 
 Si la tâche PHP n'est pas possible, utilisez une tâche « URL » :

@@ -85,7 +85,7 @@ if ($edit || $isNew):
 
       <h3><?= icon('plug') ?> Connecteur (import automatique, facultatif)</h3>
       <p class="muted" style="font-size:13px;margin-top:0">Si une autre application fournit le chiffre d'affaires, indiquez son adresse et sa clé secrète. L'import se fait chaque jour automatiquement. <a href="<?= e(url('aide-connecteur')) ?>">Format attendu</a></p>
-      <?= field_input('connector_url', 'Adresse (URL) du connecteur', $a['connector_url'], 'url', ['placeholder' => 'https://motos.mumbongo.com/api/enveloppes']) ?>
+      <?= field_input('connector_url', 'Adresse (URL) du connecteur', $a['connector_url'], 'url', ['placeholder' => 'https://motos.mumbongo.com/export.php']) ?>
       <?= field_input('connector_key', 'Clé secrète' . ($edit && $a['connector_key'] ? ' (laisser vide pour garder la clé actuelle)' : ''), '', 'password', ['autocomplete' => 'off']) ?>
       <?= field_input('connector_since', 'Importer à partir du (premier import)', $a['connector_since'], 'date') ?>
       <label class="check"><input type="checkbox" name="connector_skip_sundays" value="1" <?= $a['connector_skip_sundays'] ? 'checked' : '' ?>> Ignorer les dimanches (jours d'entretien : l'argent reste dans la caisse d'entretien)</label>

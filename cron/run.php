@@ -1,5 +1,5 @@
 <?php
-// Tâche planifiée : à lancer toutes les heures depuis hPanel (Avancé > Tâches Cron).
+// Tâche planifiée : à lancer toutes les 15 minutes depuis hPanel (Avancé > Tâches Cron).
 // Commande : /usr/bin/php /home/<utilisateur>/domains/mumbongo.com/public_html/enveloppes/cron/run.php
 // Option : « --force » relance tous les imports immédiatement.
 declare(strict_types=1);
