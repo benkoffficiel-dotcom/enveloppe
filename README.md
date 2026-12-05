@@ -21,7 +21,7 @@ Application web privée (PWA, mobile d'abord, en français) pour gérer l'argent
 - **Tableau de bord** : soldes, mois en cours, prévu / dépensé, alertes (négatif, dépassement), courbe du bénéfice accumulé.
 - **Rapports consolidés** (CA total, bénéfice, rémunérations versées par personne, par activité, par catégorie) et **exports Excel et PDF**.
 - **Rapport hebdomadaire par e-mail** (adresse, jour et heure choisis dans les réglages).
-- **Connecteurs** : import quotidien sans doublon depuis vos autres applications (voir `docs/CONNECTEUR.md`).
+- **Connecteurs** : import en temps réel (à l'ouverture de l'accueil et des rapports) sans doublon depuis vos autres applications (voir `docs/CONNECTEUR.md`).
 
 ## Technique
 

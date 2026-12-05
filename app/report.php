@@ -98,21 +98,19 @@ function send_weekly_report(array $user): bool
 }
 
 /**
- * Tâche planifiée (à lancer toutes les heures) :
- * - import quotidien des connecteurs (une fois par jour, à partir de 6 h) ;
+ * Tâche planifiée (à lancer toutes les 15 minutes) :
+ * - import des connecteurs à chaque passage (les soldes s'actualisent aussi à l'ouverture de l'accueil et des rapports) ;
  * - rapport hebdomadaire le jour et à l'heure choisis par chaque utilisateur.
  */
 function run_scheduled(bool $force = false): array
 {
     $log = [];
     $hour = (int) date('G');
-    if ($force || $hour >= 6) {
-        $acts = all("SELECT * FROM activities WHERE archived = 0 AND connector_url IS NOT NULL AND connector_url <> ''
-            AND (connector_last_run IS NULL OR DATE(connector_last_run) < CURDATE()" . ($force ? ' OR 1' : '') . ')');
-        foreach ($acts as $a) {
-            $r = run_connector($a);
-            $log[] = "Import {$a['name']} (#{$a['id']}) : {$r['message']}";
-        }
+    $acts = all("SELECT * FROM activities WHERE archived = 0 AND connector_url IS NOT NULL AND connector_url <> ''
+        AND (connector_last_run IS NULL OR connector_last_run < NOW() - INTERVAL 10 MINUTE" . ($force ? ' OR 1' : '') . ')');
+    foreach ($acts as $a) {
+        $r = run_connector($a);
+        $log[] = "Import {$a['name']} (#{$a['id']}) : {$r['message']}";
     }
     $dow = (int) date('N');
     foreach (all("SELECT * FROM users WHERE verified_at IS NOT NULL AND report_email IS NOT NULL AND report_email <> ''
