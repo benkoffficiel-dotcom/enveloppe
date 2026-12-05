@@ -39,6 +39,10 @@ if (!in_array($page, $public, true) && $page !== 'introuvable') {
 }
 if (is_post()) {
     check_csrf();
+    if (isset($uid)) {
+        // Après l'enregistrement (même si la page redirige), les autres écrans ouverts se mettent à jour.
+        register_shutdown_function(fn() => bump_data_rev($uid));
+    }
 }
 
 ob_start();

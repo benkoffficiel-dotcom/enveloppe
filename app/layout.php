@@ -30,7 +30,7 @@ function render_page(string $title, string $body, array $opts = []): void
 <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
 <link rel="stylesheet" href="<?= e(asset('assets/app.css')) ?>">
 </head>
-<body class="<?= $user ? 'app' : 'guest' ?>">
+<body class="<?= $user ? 'app' : 'guest' ?>" data-ver="<?= e(app_version()) ?>"<?php if ($user): ?> data-rev="<?= data_rev((int) $user['id']) ?>"<?php endif; ?>>
 <?php if ($user): ?>
 <header class="topbar">
   <?php if ($back): ?><a class="iconbtn" href="<?= e($back) ?>" aria-label="Retour"><?= icon('back') ?></a><?php else: ?><span class="brand-dot"><?= icon('wallet') ?></span><?php endif; ?>

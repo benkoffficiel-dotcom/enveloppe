@@ -53,6 +53,7 @@ function normalize_currency(?string $c, string $default): string
 function run_connector(array $activity, ?callable $fetch = null): array
 {
     $uid = (int) $activity['user_id'];
+    register_shutdown_function(fn() => bump_data_rev($uid));
     $result = ['ok' => false, 'new' => 0, 'updated' => 0, 'skipped' => 0, 'message' => ''];
     try {
         if (!$activity['connector_url'] || !preg_match('#^https?://#i', $activity['connector_url'])) {

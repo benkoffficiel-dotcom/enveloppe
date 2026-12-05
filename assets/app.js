@@ -158,8 +158,75 @@
     window.addEventListener('appinstalled', function () { cards.forEach(function (c) { c.hidden = true; }); });
   }
 
-  // Service worker (PWA)
+  // Service worker (PWA) : une nouvelle version déployée prend la main tout de suite.
+  var swReg = null;
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    var hadController = !!navigator.serviceWorker.controller;
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) { swReg = r; }).catch(function () {});
+    });
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (hadController) refresh();
+      hadController = true;
+    });
+  }
+
+  // Mise à jour en temps réel : l'écran se rafraîchit seul quand une donnée change
+  // (ici ou sur un autre appareil) ou quand une nouvelle version est mise en ligne.
+  var body = document.body, rev = body.dataset.rev, ver = body.dataset.ver;
+  var editing = false, pending = false, busy = false, timer = null;
+  document.addEventListener('input', function (e) { if (e.target.closest('form')) editing = true; });
+  document.addEventListener('submit', function () { editing = false; pending = false; });
+  function hiddenSheetOpen() { return !!document.querySelector('.sheet:not([hidden])'); }
+  function canReload() {
+    var a = document.activeElement;
+    var typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
+    return !editing && !typing && !hiddenSheetOpen();
+  }
+  function banner() {
+    if (document.getElementById('maj-banner')) return;
+    var b = document.createElement('button');
+    b.id = 'maj-banner'; b.type = 'button'; b.className = 'maj-banner';
+    b.textContent = '↻ Nouvelles données · Actualiser';
+    b.addEventListener('click', function () { editing = false; refresh(); });
+    document.body.appendChild(b);
+  }
+  function refresh() {
+    try { sessionStorage.setItem('maj-scroll', String(window.scrollY)); } catch (e) {}
+    location.reload();
+  }
+  try {
+    var y = sessionStorage.getItem('maj-scroll');
+    if (y !== null) { sessionStorage.removeItem('maj-scroll'); window.scrollTo(0, parseInt(y, 10) || 0); }
+  } catch (e) {}
+  function changed() {
+    pending = true;
+    if (canReload()) refresh(); else banner();
+  }
+  function check() {
+    if (busy || document.hidden || rev === undefined || !navigator.onLine) return;
+    busy = true;
+    fetch('?p=etat', { cache: 'no-store', credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.ok && (r.headers.get('content-type') || '').indexOf('json') >= 0 ? r.json() : null; })
+      .then(function (d) {
+        if (!d) return;
+        if (d.ver !== ver && swReg) swReg.update().catch(function () {});
+        if (String(d.rev) !== String(rev) || d.ver !== ver) changed();
+      })
+      .catch(function () {})
+      .then(function () { busy = false; });
+  }
+  function schedule() {
+    clearInterval(timer);
+    if (rev !== undefined) timer = setInterval(check, 15000);
+  }
+  if (rev !== undefined) {
+    schedule();
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { check(); schedule(); } });
+    window.addEventListener('focus', check);
+    window.addEventListener('online', check);
+    // Retour arrière : le navigateur peut réafficher une ancienne copie de la page, on la recharge.
+    window.addEventListener('pageshow', function (e) { if (e.persisted) refresh(); });
+    document.addEventListener('focusout', function () { setTimeout(function () { if (pending && canReload()) refresh(); }, 300); });
   }
 })();
