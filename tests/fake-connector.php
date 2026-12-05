@@ -8,4 +8,6 @@ $lines = [
   ['id' => 'motos-2026-11-29', 'date' => '2026-11-29', 'montant' => 90000, 'libelle' => 'Dimanche entretien'],
   ['id' => 'motos-2026-11-30', 'date' => '2026-11-30', 'montant' => $variant === 'b' ? 130000 : 120000, 'libelle' => 'Versements du jour (10 motos)'],
 ];
+// Lignes ajoutées par un test (ex. un nouveau versement du jour)
+if (is_file(__DIR__ . '/tmp/extra.json')) $lines = array_merge($lines, json_decode(file_get_contents(__DIR__ . '/tmp/extra.json'), true) ?: []);
 echo json_encode(['activite' => 'Suivi Motos', 'devise' => 'FC', 'depuis' => $_GET['depuis'] ?? null, 'lignes' => $lines]);

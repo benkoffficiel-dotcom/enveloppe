@@ -106,11 +106,12 @@ function run_scheduled(bool $force = false): array
 {
     $log = [];
     $hour = (int) date('G');
-    if ($force || $hour >= 6) {
-        $acts = all("SELECT * FROM activities WHERE archived = 0 AND connector_url IS NOT NULL AND connector_url <> ''
-            AND (connector_last_run IS NULL OR DATE(connector_last_run) < CURDATE()" . ($force ? ' OR 1' : '') . ')');
-        foreach ($acts as $a) {
-            $r = run_connector($a);
+    // Import à chaque passage (toutes les heures), en plus de l'import en direct quand l'app est ouverte.
+    $acts = all("SELECT * FROM activities WHERE archived = 0 AND connector_url IS NOT NULL AND connector_url <> ''
+        AND (connector_last_run IS NULL OR connector_last_run < NOW() - INTERVAL 5 MINUTE" . ($force ? ' OR 1' : '') . ')');
+    foreach ($acts as $a) {
+        $r = run_connector($a);
+        if ($r['new'] || $r['updated'] || !$r['ok']) {
             $log[] = "Import {$a['name']} (#{$a['id']}) : {$r['message']}";
         }
     }
