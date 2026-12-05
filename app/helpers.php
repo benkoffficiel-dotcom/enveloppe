@@ -191,3 +191,36 @@ function pct_txt(float $p): string
 {
     return rtrim(rtrim(number_format($p, 2, ',', ' '), '0'), ',') . ' %';
 }
+
+/** Signale qu'une donnée de cet utilisateur a changé : les écrans ouverts se rafraîchissent. */
+function bump_data_rev(int $uid): void
+{
+    try {
+        q('UPDATE users SET data_rev = data_rev + 1 WHERE id = ?', [$uid]);
+    } catch (Throwable $e) {
+        // Avant la migration 007 : sans effet.
+    }
+}
+
+function data_rev(int $uid): int
+{
+    try {
+        return (int) scalar('SELECT data_rev FROM users WHERE id = ?', [$uid]);
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+
+/** Version du code déployé : la date du fichier le plus récent. */
+function app_version(): string
+{
+    static $v = null;
+    if ($v === null) {
+        $max = 0;
+        foreach (array_merge(glob(ROOT . '/app/*.php'), glob(ROOT . '/pages/*.php'), glob(ROOT . '/assets/*.*'), [ROOT . '/sw.js', ROOT . '/index.php']) as $f) {
+            $max = max($max, (int) @filemtime($f));
+        }
+        $v = (string) $max;
+    }
+    return $v;
+}

@@ -368,3 +368,9 @@ h2{margin:30px 4px 12px}
 @media (prefers-color-scheme:dark){.pill.on,.bubble.me{color:#022c22}}
 .env .pct,.chip{color:color-mix(in srgb,var(--c) 62%,#000)}
 @media (prefers-color-scheme:dark){.env .pct,.chip{color:color-mix(in srgb,var(--c) 70%,#fff)}}
+
+/* Bandeau « nouvelles données » (mise à jour en temps réel) */
+.maj-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(112px + env(safe-area-inset-bottom));z-index:60;white-space:nowrap;
+  max-width:calc(100% - 32px);padding:10px 16px;border:0;border-radius:999px;background:#065f46;color:#fff;
+  font:inherit;font-weight:600;font-size:.9rem;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer}
+@media (min-width:900px){.maj-banner{bottom:24px}}
