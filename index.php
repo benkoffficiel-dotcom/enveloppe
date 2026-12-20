@@ -36,6 +36,7 @@ if (!is_file($file)) {
 if (!in_array($page, $public, true) && $page !== 'introuvable') {
     $user = require_user();
     $uid = (int) $user['id'];
+    recalc_if_needed($uid, $user);
 }
 if (is_post()) {
     check_csrf();

@@ -15,7 +15,7 @@ if (is_post()) {
     }
 }
 $selAct = int_input('activity_id') ?? (count($acts) === 1 ? array_key_first($acts) : null);
-$rate = rate_for($uid, today());
+$rate = rate_for($uid);
 $rates = []; foreach (ENVELOPES as $k => $_) $rates[$k] = (float) $rate['pct_' . $k];
 ?>
 <?php if ($error): ?><div class="flash flash-err"><?= icon('alert') ?><span><?= e($error) ?></span></div><?php endif; ?>

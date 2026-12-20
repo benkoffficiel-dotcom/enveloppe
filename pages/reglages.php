@@ -49,18 +49,13 @@ if (is_post()) {
     } elseif ($form === 'pourcentages') {
         $vals = [];
         foreach (array_keys(ENVELOPES) as $k) $vals[$k] = parse_amount(input('pct_' . $k));
-        $from = (string) input('valid_from');
         if (abs(array_sum($vals) - 100) > 0.001) {
             $error = 'Le total doit faire exactement 100 % (actuellement ' . array_sum($vals) . ' %).';
-        } elseif (!valid_date($from)) {
-            $error = "Date d'effet invalide.";
         } elseif (min($vals) < 0) {
             $error = 'Pas de pourcentage négatif.';
         } else {
-            q('INSERT INTO allocation_rates (user_id, valid_from, pct_benefice, pct_remuneration, pct_impots, pct_fonctionnement) VALUES (?,?,?,?,?,?)
-               ON DUPLICATE KEY UPDATE pct_benefice = VALUES(pct_benefice), pct_remuneration = VALUES(pct_remuneration), pct_impots = VALUES(pct_impots), pct_fonctionnement = VALUES(pct_fonctionnement)',
-                [$uid, $from, $vals['benefice'], $vals['remuneration'], $vals['impots'], $vals['fonctionnement']]);
-            flash('Nouveaux pourcentages appliqués à partir du ' . date_fr($from) . '. Les entrées déjà enregistrées ne sont pas recalculées.');
+            $n = set_rates($uid, $vals);
+            flash('Nouveaux pourcentages enregistrés. Tout est recalculé, y compris le passé : ' . $n . ' entrée' . ($n > 1 ? 's' : '') . ' répartie' . ($n > 1 ? 's' : '') . ' de nouveau, soldes, budget et rapports à jour.');
             redirect(url('reglages'));
         }
     } elseif ($form === 'categorie') {
@@ -97,8 +92,7 @@ if (is_post()) {
     }
 }
 $user = one('SELECT * FROM users WHERE id = ?', [$uid]);
-$rates = all('SELECT * FROM allocation_rates WHERE user_id = ? ORDER BY valid_from DESC', [$uid]);
-$current = rate_for($uid, today());
+$current = rate_for($uid);
 $cats = all('SELECT * FROM categories WHERE user_id = ? ORDER BY envelope, name', [$uid]);
 $bens = all('SELECT * FROM beneficiaries WHERE user_id = ? ORDER BY archived, id', [$uid]);
 $days = array_slice(DAYS_FR, 1, null, true);
@@ -114,14 +108,8 @@ $days = array_slice(DAYS_FR, 1, null, true);
   <?php endforeach; ?>
   </div>
   <p style="margin:0 0 12px">Total : <b id="pct-total">100 %</b></p>
-  <?= field_input('valid_from', "S'applique à partir du", today(), 'date', ['required' => true]) ?>
-  <button class="btn btn-primary btn-block">Enregistrer les pourcentages</button>
-  <?php if (count($rates) > 0): ?>
-  <h3>Historique</h3>
-  <div class="scroll-x"><table class="t"><tr><th>Depuis</th><?php foreach (ENVELOPES as $env) echo '<th class="r">' . e($env['label']) . '</th>'; ?></tr>
-  <?php foreach ($rates as $r): ?><tr><td><?= $r['valid_from'] === '2000-01-01' ? 'Début' : e(date_fr($r['valid_from'])) ?></td><?php foreach (ENVELOPES as $k => $_) echo '<td class="r">' . ((float) $r['pct_' . $k] + 0) . ' %</td>'; ?></tr><?php endforeach; ?>
-  </table></div>
-  <?php endif; ?>
+  <p class="muted" style="margin:0 0 12px;font-size:13px">Dès que vous enregistrez, <b>tout est recalculé automatiquement</b>, y compris les entrées passées : soldes des enveloppes, budget, parts et rapports.</p>
+  <button class="btn btn-primary btn-block">Enregistrer et tout recalculer</button>
 </form>
 
 <h2 id="rapport"><?= icon('mail') ?> Rapport hebdomadaire par e-mail</h2>
