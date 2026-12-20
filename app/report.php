@@ -106,6 +106,10 @@ function run_scheduled(bool $force = false): array
 {
     $log = [];
     $hour = (int) date('G');
+    foreach (all('SELECT * FROM users WHERE recalc_needed = 1') as $u) {
+        recalc_if_needed((int) $u['id'], $u);
+        $log[] = 'Recalcul des entrées du compte #' . $u['id'];
+    }
     // Import à chaque passage (toutes les heures), en plus de l'import en direct quand l'app est ouverte.
     $acts = all("SELECT * FROM activities WHERE archived = 0 AND connector_url IS NOT NULL AND connector_url <> ''
         AND (connector_last_run IS NULL OR connector_last_run < NOW() - INTERVAL 5 MINUTE" . ($force ? ' OR 1' : '') . ')');

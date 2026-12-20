@@ -23,7 +23,7 @@ if (!$acts) {
 $balances = movements_by_envelope($uid, $activityId);
 $envBal = array_map(fn($byCur) => in_view($byCur, $view, $user), $balances);
 $totalBal = array_sum($envBal);
-$rate = rate_for($uid, today());
+$rate = rate_for($uid);
 
 // Entrées / sorties : ce mois ou depuis le début
 $all = input('per') === 'tout';

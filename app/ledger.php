@@ -1,11 +1,13 @@
 <?php
 declare(strict_types=1);
 
-/** Pourcentages en vigueur à une date donnée. */
-function rate_for(int $uid, string $date): array
+/**
+ * Pourcentages de répartition actuels. Ils valent pour toutes les entrées, passées comprises :
+ * quand on les change, tout est recalculé (voir set_rates()).
+ */
+function rate_for(int $uid): array
 {
-    $r = one('SELECT * FROM allocation_rates WHERE user_id = ? AND valid_from <= ? ORDER BY valid_from DESC LIMIT 1', [$uid, $date])
-        ?? one('SELECT * FROM allocation_rates WHERE user_id = ? ORDER BY valid_from ASC LIMIT 1', [$uid]);
+    $r = one('SELECT * FROM allocation_rates WHERE user_id = ? ORDER BY valid_from DESC, id DESC LIMIT 1', [$uid]);
     if (!$r) {
         $r = ['id' => null, 'pct_benefice' => 10, 'pct_remuneration' => 50, 'pct_impots' => 18, 'pct_fonctionnement' => 22];
     }
@@ -39,8 +41,7 @@ function rebuild_movements(string $type, int $id): void
     }
     $base = ['user_id' => $op['user_id'], 'currency' => $op['currency'], 'op_date' => $op['op_date'], 'ref_type' => $type, 'ref_id' => $id];
     if ($type === 'entree') {
-        $rate = $op['rate_id'] ? (one('SELECT * FROM allocation_rates WHERE id = ?', [$op['rate_id']]) ?? rate_for((int) $op['user_id'], $op['op_date']))
-            : rate_for((int) $op['user_id'], $op['op_date']);
+        $rate = rate_for((int) $op['user_id']);
         foreach (split_amount((float) $op['amount'], $rate, $op['currency']) as $env => $amt) {
             insert('movements', $base + ['activity_id' => $op['activity_id'], 'envelope' => $env, 'amount' => $amt, 'kind' => 'entree']);
         }
@@ -52,10 +53,63 @@ function rebuild_movements(string $type, int $id): void
     }
 }
 
+/**
+ * Recalcule la répartition de toutes les entrées d'un compte avec les pourcentages actuels,
+ * y compris les entrées passées. Les dépenses et transferts ne bougent pas : ce sont des montants réels.
+ */
+function recalc_all_entries(int $uid): int
+{
+    return tx(function () use ($uid) {
+        $rate = rate_for($uid);
+        q("DELETE FROM movements WHERE user_id = ? AND ref_type = 'entree'", [$uid]);
+        $rows = [];
+        $n = 0;
+        $flush = function () use (&$rows) {
+            if (!$rows) return;
+            $sql = 'INSERT INTO movements (user_id, activity_id, envelope, currency, op_date, amount, kind, ref_type, ref_id) VALUES '
+                . implode(',', array_fill(0, count($rows), '(?,?,?,?,?,?,?,?,?)'));
+            q($sql, array_merge(...$rows));
+            $rows = [];
+        };
+        foreach (all('SELECT id, activity_id, op_date, amount, currency FROM entries WHERE user_id = ? AND cancelled_at IS NULL', [$uid]) as $e) {
+            foreach (split_amount((float) $e['amount'], $rate, $e['currency']) as $env => $amt) {
+                $rows[] = [$uid, $e['activity_id'], $env, $e['currency'], $e['op_date'], $amt, 'entree', 'entree', $e['id']];
+            }
+            $n++;
+            if (count($rows) >= 400) $flush();
+        }
+        $flush();
+        q('UPDATE entries SET rate_id = ? WHERE user_id = ?', [$rate['id'], $uid]);
+        return $n;
+    });
+}
+
+/** Enregistre de nouveaux pourcentages (total 100 %) et recalcule tout, passé compris. Renvoie le nombre d'entrées recalculées. */
+function set_rates(int $uid, array $vals): int
+{
+    return tx(function () use ($uid, $vals) {
+        q('DELETE FROM allocation_rates WHERE user_id = ?', [$uid]);
+        insert('allocation_rates', ['user_id' => $uid, 'valid_from' => '2000-01-01', 'pct_benefice' => $vals['benefice'], 'pct_remuneration' => $vals['remuneration'],
+            'pct_impots' => $vals['impots'], 'pct_fonctionnement' => $vals['fonctionnement']]);
+        return recalc_all_entries($uid);
+    });
+}
+
+/** Recalcul unique après la mise à jour qui a rendu les pourcentages valables pour tout le passé. */
+function recalc_if_needed(int $uid, array $user): void
+{
+    if (empty($user['recalc_needed'])) return;
+    tx(function () use ($uid) {
+        recalc_all_entries($uid);
+        q('UPDATE users SET recalc_needed = 0 WHERE id = ?', [$uid]);
+    });
+    bump_data_rev($uid);
+}
+
 function create_entry(int $uid, array $d): int
 {
     return tx(function () use ($uid, $d) {
-        $rate = rate_for($uid, $d['op_date']);
+        $rate = rate_for($uid);
         $id = insert('entries', [
             'user_id' => $uid, 'activity_id' => $d['activity_id'], 'account_id' => $d['account_id'] ?? null,
             'op_date' => $d['op_date'], 'amount' => $d['amount'], 'currency' => $d['currency'], 'note' => $d['note'] ?? null,
@@ -113,9 +167,6 @@ function correct_operation(int $uid, string $type, int $id, array $changes, stri
         }
         if (!$diffNew) {
             return;
-        }
-        if ($type === 'entree' && (isset($diffNew['op_date']))) {
-            $changes['rate_id'] = rate_for($uid, $changes['op_date'])['id'];
         }
         update($table, $changes, $id);
         insert('corrections', [

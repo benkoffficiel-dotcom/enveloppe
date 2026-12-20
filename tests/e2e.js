@@ -100,11 +100,10 @@ fs.mkdirSync(shots, { recursive: true });
   console.log('rapport:', await page.textContent('.flash'));
   // pourcentages invalides puis valides
   await page.fill('input[name=pct_benefice]', '15');
-  await page.click('button:has-text("Enregistrer les pourcentages")');
+  await page.click('button:has-text("Enregistrer et tout recalculer")');
   console.log('pct invalide:', await page.textContent('.flash'));
   await page.fill('input[name=pct_benefice]', '15'); await page.fill('input[name=pct_remuneration]', '45');
-  await page.fill('input[name=valid_from]', '2026-12-02');
-  await page.click('button:has-text("Enregistrer les pourcentages")');
+  await page.click('button:has-text("Enregistrer et tout recalculer")');
   console.log('pct:', await page.textContent('.flash'));
   await shot('07-reglages');
   // Dashboard
